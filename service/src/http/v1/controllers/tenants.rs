@@ -32,12 +32,19 @@ use crate::{
 };
 
 /// Permission needed to change the tenant's profile and settings.
-const MANAGE: [&str; 1] = ["iam.tenant.manage"];
+const MANAGE: [&str; 1] = ["zerpto.iam.tenant.manage"];
 
 fn input_problem(err: &InputError) -> Problem {
     match err {
         InputError::TaxIdTaken => {
             Problem::conflict("tax_id_taken", "A tenant with this tax id already exists.")
+        }
+        InputError::KeyTaken => {
+            Problem::conflict("tenant_key_taken", "A tenant with this key already exists.")
+                .field("key")
+        }
+        InputError::KeyReserved => {
+            Problem::unprocessable("tenant_key_reserved", "This key is reserved.").field("key")
         }
     }
 }

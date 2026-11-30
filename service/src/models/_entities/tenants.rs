@@ -11,6 +11,8 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
     pub name: String,
+    #[sea_orm(unique)]
+    pub key: String,
     pub legal_name: Option<String>,
     pub tax_id: Option<String>,
     pub base_currency: Option<String>,

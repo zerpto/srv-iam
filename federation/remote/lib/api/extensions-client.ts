@@ -67,6 +67,8 @@ export type ExtensionManifest = {
 export type Extension = {
   id: string;
   key: string;
+  /** `@{tenant}/{key}`, such as `@zerpto/order`. */
+  fullKey: string;
   name: string;
   description: string;
   version: string;
@@ -93,30 +95,63 @@ type WireManifest = Omit<ExtensionManifest, "coreApi" | "backend" | "frontend"> 
   };
   frontend?: (Omit<ExtensionFrontend, "menu"> & { menu: WireMenuItem[] }) | null;
 };
-type WireExtension = Omit<Extension, "manifest"> & { manifest: WireManifest | null };
+type WireExtension = Omit<Extension, "manifest" | "fullKey"> & {
+  full_key: string;
+  manifest: WireManifest | null;
+};
 type WirePagination = { page: number; per_page: number; total_items: number; total_pages: number };
 
 function menuItem({ create_route, ...item }: WireMenuItem): MenuItem {
   return { ...item, createRoute: create_route };
 }
 
-function extension({ manifest, ...rest }: WireExtension): Extension {
+/**
+ * A manifest writes its own keys short. They are qualified here as the menu and the permission
+ * catalogue send them: `{tenant}.{extension}.…`.
+ */
+function qualify(manifest: ExtensionManifest, fullKey: string): ExtensionManifest {
+  const prefix = fullKey.slice(1).replace("/", ".");
+  const permission = (key: string) => (key.split(".").length === 2 ? `${prefix}.${key}` : key);
+  const entry = <T extends { key: string; permission: string | null }>(item: T): T => ({
+    ...item,
+    key: `${prefix}.${item.key}`,
+    permission: item.permission && permission(item.permission),
+  });
+  const { backend, frontend } = manifest;
+  return {
+    ...manifest,
+    backend: {
+      ...backend,
+      permissions: backend.permissions.map((item) => ({ ...item, key: permission(item.key) })),
+    },
+    frontend: frontend && {
+      ...frontend,
+      menu: frontend.menu.map(entry),
+    },
+  };
+}
+
+function extension({ manifest, full_key: fullKey, ...wire }: WireExtension): Extension {
+  const rest = { ...wire, fullKey };
   if (!manifest) return { ...rest, manifest: null };
   const { core_api, backend, frontend, ...other } = manifest;
   return {
     ...rest,
-    manifest: {
-      ...other,
-      coreApi: core_api,
-      backend: {
-        publishes: backend.publishes,
-        permissions: backend.permissions.map(({ minimum_plan, ...permission }) => ({
-          ...permission,
-          minimumPlan: minimum_plan,
-        })),
+    manifest: qualify(
+      {
+        ...other,
+        coreApi: core_api,
+        backend: {
+          publishes: backend.publishes,
+          permissions: backend.permissions.map(({ minimum_plan, ...permission }) => ({
+            ...permission,
+            minimumPlan: minimum_plan,
+          })),
+        },
+        frontend: frontend && { ...frontend, menu: frontend.menu.map(menuItem) },
       },
-      frontend: frontend && { ...frontend, menu: frontend.menu.map(menuItem) },
-    },
+      fullKey,
+    ),
   };
 }
 

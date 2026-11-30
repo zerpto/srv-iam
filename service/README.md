@@ -44,18 +44,36 @@ value comes from an env var, so nothing is hard-coded per machine.
 | `SENTRY_DSN` | Error reporting (off when empty) |
 | `WEB_APP_URL` | CORS origin of the web app |
 | `REFERENCE_DATA_GRPC_URL` | Reference-data service (gRPC), asked to check a tenant's address |
-| `PLATFORM_API_KEY` | The platform operator's key (`X-Platform-Key`) for the extension registry. Empty refuses every operator call. **Temporarily not checked** on register, refresh, approve and reject, which are open to anyone who can reach the service (see `controllers/extensions.rs`) |
+| `PLATFORM_API_KEY` | The platform operator's key (`X-Platform-Key`) for the extension registry. Empty refuses every operator call. **Temporarily not checked** on approve and reject, which are open to anyone who can reach the service (see `controllers/extensions.rs`) |
 | `EXTENSION_ALLOWED_HOSTS` | Internal hosts a manifest may be fetched from over plain HTTP, comma-separated. HTTPS needs no entry |
 | `IAM_MANIFEST_URL`, `REFERENCE_DATA_MANIFEST_URL`, `RELAY_MANIFEST_URL` | Where those core extensions serve `manifest.yaml`, fetched at startup and stored as `manifest_url`. Required in production; empty means not fetched |
 | `BILLING_MANIFEST_URL` | The same for billing. Optional: empty leaves billing out |
 
 ## Extensions and permissions
 
-Every permission key is `{extension}.{resource}.{action}` and comes from an extension's `manifest.yaml`. The core
-extensions (`iam`, `reference-data`, `relay`) are installed with the platform and always enabled. The platform
-operator registers and reviews others under `/v1/iam/extensions`; each tenant enables the approved ones. A new tenant
-starts with all approved extensions. Permissions, `/v1/auth/me` and `/v1/iam/menu` only count core and enabled
-extensions.
+Every extension belongs to a tenant and is named `@{tenant}/{key}`. A manifest writes its own permissions
+(`{resource}.{action}`), menu entry keys and events (`{entity}.{event}`) short; IAM qualifies them with the owner, so
+permissions are stored and checked as `{tenant}.{extension}.{resource}.{action}`. The core extensions (`iam`,
+`reference-data`, `relay`, `billing`) are the `zerpto` tenant's, installed with the platform and always enabled.
+
+At present only the `zerpto` tenant publishes: a user there with `zerpto.iam.extensions.publish` registers and
+refreshes extensions, and the platform operator approves or rejects them. Other tenants see approved extensions only;
+the owner also sees its own in every status, with the manifest address, the waiting manifest and the rejection reason.
+Each tenant enables the approved ones, and a new tenant starts with all of them. Permissions, `/v1/auth/me` and
+`/v1/iam/menu` only count core and enabled extensions.
+
+### The `zerpto` tenant
+
+A migration creates it without members. Make a registered user its owner, then switch to it:
+
+```sh
+cargo loco task platform:add_owner email:you@example.com
+```
+
+Every other tenant chooses a permanent, unique `key` when it is created; `zerpto` is reserved. Tenants that existed
+before keys got one derived from their name. Permission keys saved in roles and direct grants before keys became four
+parts have no effect and must be assigned again, and an extension registered earlier must be refreshed and approved
+again.
 
 Each core extension keeps its `manifest.yaml` in its own project's `federation/`, which serves it. IAM fetches the
 configured addresses when it starts, in the background and with retries, installs what it gets without review, and keeps
@@ -510,7 +528,7 @@ pub async fn sign_in(
 ```rust
 #[debug_handler]
 pub async fn list(State(ctx): State<AppContext>, session: AuthSession) -> ApiResult {
-    let access = session.authorize(&ctx, &["iam.users.manage"]).await?;
+    let access = session.authorize(&ctx, &["zerpto.iam.users.manage"]).await?;
     let logs = audit_logs::Model::list(&ctx.db, access.tenant_id()).await?;
     Ok(json(StatusCode::OK, AuditLog::list(logs), EmptyMeta::default()))
 }

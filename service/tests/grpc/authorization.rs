@@ -31,6 +31,7 @@ async fn owner_and_tenant(ctx: &AppContext) -> (users::Model, tenants::Model) {
         &ctx.db,
         user.id,
         NewTenant {
+            key: "acme".to_string(),
             name: "Acme".to_string(),
             legal_name: None,
             tax_id: None,
@@ -52,7 +53,7 @@ async fn decision(ctx: &AppContext, user_id: String, tenant_id: String) -> Decis
         .authorize(Request::new(AuthorizeRequest {
             user_id,
             tenant_id,
-            permission_keys: vec!["billing.subscription.read".to_string()],
+            permission_keys: vec!["zerpto.billing.subscription.read".to_string()],
         }))
         .await
         .unwrap()

@@ -50,9 +50,28 @@ fn check_completeness(value: &str) -> Result<(), validator::ValidationError> {
     Ok(())
 }
 
+/// `^[a-z][a-z0-9-]{2,31}$`.
+fn check_key(value: &str) -> Result<(), validator::ValidationError> {
+    let valid = (3..=32).contains(&value.len())
+        && value.starts_with(|c: char| c.is_ascii_lowercase())
+        && value
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !valid {
+        return Err(failure(
+            "invalid_key",
+            "`key` must be 3 to 32 lowercase letters, digits or hyphens, starting with a letter.",
+        ));
+    }
+    Ok(())
+}
+
 /// `POST /v1/iam/tenants` (`TenantInput` in the API contract).
 #[derive(Debug, Deserialize, Serialize, Validate, TS)]
 pub struct CreateTenantRequest {
+    /// Permanent, unique, and not `zerpto`.
+    #[validate(custom(function = "check_key"))]
+    pub key: String,
     #[validate(custom(function = "zerpto_core::validation::rules::name"))]
     pub name: String,
     #[serde(default)]
@@ -96,6 +115,7 @@ impl CreateTenantRequest {
     #[must_use]
     pub fn into_domain(self, address: Option<Address>) -> NewTenant {
         NewTenant {
+            key: self.key,
             name: self.name.trim().to_string(),
             legal_name: non_blank(self.legal_name),
             tax_id: non_blank(self.tax_id),

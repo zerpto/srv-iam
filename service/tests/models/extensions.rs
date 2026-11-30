@@ -7,7 +7,7 @@ use zerpto_iam::{
     app::App,
     extensions::{manifest::Manifest, manifest_check::parse},
     models::{
-        extensions::{self, ExtensionError},
+        extensions::{self, ExtensionError, Publisher},
         permissions::Catalogue,
         tenant_extensions,
         tenants::{self, NewTenant},
@@ -16,6 +16,26 @@ use zerpto_iam::{
 };
 
 const ADDRESS: &str = "https://example.com/manifest.yaml";
+
+/// The platform tenant and a user who publishes for it.
+async fn publisher(db: &DatabaseConnection) -> (tenants::Model, users::Model) {
+    let tenant = tenants::Model::find_by_key(db, tenants::PLATFORM_KEY)
+        .await
+        .unwrap()
+        .expect("the platform tenant is seeded");
+    let user = users::Model::create_with_password(
+        db,
+        &NewUser {
+            email: "publisher@example.com",
+            name: "Publisher",
+            password: "a-long-test-password",
+            email_verified: true,
+        },
+    )
+    .await
+    .unwrap();
+    (tenant, user)
+}
 
 /// A manifest of `key` with one permission, requiring `services`.
 fn manifest(key: &str, services: &[&str]) -> Manifest {
@@ -30,7 +50,7 @@ requires: {{ services: {services:?}, grpc: [], topics: [], permissions: [] }}
 backend:
   publishes: []
   permissions:
-    - {{ key: {key}.records.read, kind: read, minimum_plan: free, description: View records. }}
+    - {{ key: records.read, kind: read, minimum_plan: free, description: View records. }}
 "#
     ))
     .expect("a readable manifest")
@@ -58,6 +78,7 @@ async fn a_tenant_enables_dependencies_and_keeps_them() {
         db,
         user.id,
         NewTenant {
+            key: "acme".to_string(),
             name: "Acme".to_string(),
             legal_name: None,
             tax_id: None,
@@ -72,19 +93,24 @@ async fn a_tenant_enables_dependencies_and_keeps_them() {
     .unwrap()
     .unwrap();
 
-    let order_manifest = manifest("order", &["partner >=1.0"]);
+    let (platform, uploader) = publisher(db).await;
+    let publisher = Publisher {
+        tenant: &platform,
+        user_id: uploader.id,
+    };
+    let order_manifest = manifest("order", &["@zerpto/partner >=1.0"]);
     assert_eq!(
-        extensions::Model::register(db, ADDRESS, &order_manifest)
+        extensions::Model::register(db, publisher, ADDRESS, &order_manifest)
             .await
             .unwrap()
             .unwrap_err(),
-        ExtensionError::UnknownDependency("partner".to_string())
+        ExtensionError::UnknownDependency("@zerpto/partner".to_string())
     );
-    let partner = extensions::Model::register(db, ADDRESS, &manifest("partner", &[]))
+    let partner = extensions::Model::register(db, publisher, ADDRESS, &manifest("partner", &[]))
         .await
         .unwrap()
         .unwrap();
-    let order = extensions::Model::register(db, ADDRESS, &order_manifest)
+    let order = extensions::Model::register(db, publisher, ADDRESS, &order_manifest)
         .await
         .unwrap()
         .unwrap();
@@ -96,7 +122,7 @@ async fn a_tenant_enables_dependencies_and_keeps_them() {
         extensions::Model::approve(db, id).await.unwrap().unwrap();
     }
 
-    let known = |catalogue: Catalogue| catalogue.is_known("order.records.read");
+    let known = |catalogue: Catalogue| catalogue.is_known("zerpto.order.records.read");
     assert!(!known(
         Catalogue::enabled(db, Some(tenant.id)).await.unwrap()
     ));
@@ -105,7 +131,7 @@ async fn a_tenant_enables_dependencies_and_keeps_them() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(also_enabled, ["partner"]);
+    assert_eq!(also_enabled, ["@zerpto/partner"]);
     assert!(known(
         Catalogue::enabled(db, Some(tenant.id)).await.unwrap()
     ));
@@ -115,7 +141,7 @@ async fn a_tenant_enables_dependencies_and_keeps_them() {
             .await
             .unwrap()
             .unwrap_err(),
-        ExtensionError::Required("order".to_string())
+        ExtensionError::Required("@zerpto/order".to_string())
     );
     for id in [order.api_id(), partner.api_id()] {
         tenant_extensions::Model::disable(db, tenant.id, &id)
@@ -134,8 +160,13 @@ async fn a_tenant_enables_dependencies_and_keeps_them() {
 async fn a_rejected_registration_goes_back_to_review_when_refreshed() {
     let boot = boot_test::<App>().await.unwrap();
     let db = &boot.app_context.db;
+    let (platform, uploader) = publisher(db).await;
+    let publisher = Publisher {
+        tenant: &platform,
+        user_id: uploader.id,
+    };
     let wanted = manifest("order", &[]);
-    let row = extensions::Model::register(db, ADDRESS, &wanted)
+    let row = extensions::Model::register(db, publisher, ADDRESS, &wanted)
         .await
         .unwrap()
         .unwrap();
@@ -153,7 +184,7 @@ async fn a_rejected_registration_goes_back_to_review_when_refreshed() {
         ExtensionError::NothingToReview
     );
 
-    let row = extensions::Model::refresh(db, row.id, &wanted)
+    let row = extensions::Model::refresh(db, row.id, uploader.id, &wanted)
         .await
         .unwrap()
         .unwrap();
@@ -165,7 +196,7 @@ async fn a_rejected_registration_goes_back_to_review_when_refreshed() {
     assert_eq!(row.rejection_reason, None);
 
     // The same manifest again leaves nothing to review.
-    let row = extensions::Model::refresh(db, row.id, &wanted)
+    let row = extensions::Model::refresh(db, row.id, uploader.id, &wanted)
         .await
         .unwrap()
         .unwrap();
@@ -176,7 +207,7 @@ async fn a_rejected_registration_goes_back_to_review_when_refreshed() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        extensions::Model::refresh(db, core.id, &manifest("iam", &[]))
+        extensions::Model::refresh(db, core.id, uploader.id, &manifest("iam", &[]))
             .await
             .unwrap()
             .unwrap_err(),

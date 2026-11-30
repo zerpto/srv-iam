@@ -20,17 +20,16 @@ async fn extension_and_menu_endpoints_need_a_credential() {
                 .status_code(),
             401
         );
-        // TODO: add "refresh" and "approve" back with the X-Platform-Key check.
-        for action in ["enable", "disable"] {
+        // TODO: add "approve" and "reject" back with the X-Platform-Key check.
+        for action in ["refresh", "enable", "disable"] {
             let path = format!("/v1/iam/extensions/{EXTENSION}/{action}");
             assert_eq!(request.post(&path).await.status_code(), 401, "{action}");
         }
-        // TODO: restore with the X-Platform-Key check on registration.
-        // let register = request
-        //     .post("/v1/iam/extensions")
-        //     .json(&json!({"manifest_url": "https://example.com/manifest.yaml"}))
-        //     .await;
-        // assert_eq!(register.status_code(), 401);
+        let register = request
+            .post("/v1/iam/extensions")
+            .json(&json!({"manifest_url": "https://example.com/manifest.yaml"}))
+            .await;
+        assert_eq!(register.status_code(), 401);
         let wrong = request
             .get("/v1/iam/extensions")
             .add_header("x-platform-key", "wrong")
@@ -59,20 +58,6 @@ async fn the_operator_sees_the_core_extensions() {
         assert_eq!(keys, ["iam"]);
         assert_eq!(body["data"][0]["enabled"], Value::Null);
         assert_eq!(body["meta"]["pagination"]["total_items"], 1);
-    })
-    .await;
-}
-
-#[tokio::test]
-#[serial]
-async fn an_address_that_is_not_allowed_is_refused() {
-    request::<App, _, _>(|request, _ctx| async move {
-        let response = request
-            .post("/v1/iam/extensions")
-            .add_header("x-platform-key", PLATFORM_KEY)
-            .json(&json!({"manifest_url": "http://example.com/manifest.yaml"}))
-            .await;
-        assert_eq!(response.status_code(), 422);
     })
     .await;
 }

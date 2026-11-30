@@ -25,6 +25,7 @@ use crate::{
     extensions::{core_manifests::CoreManifests, sync::CoreExtensions},
     grpc, http,
     plans::{provider::PlanProvider, unlimited::Unlimited},
+    tasks::platform_owner::AddPlatformOwner,
     workers::downloader::DownloadWorker,
 };
 
@@ -98,6 +99,7 @@ impl Hooks for App {
     fn register_tasks(tasks: &mut Tasks) {
         // tasks-inject (do not remove)
         tasks.register(OutboxCleanup);
+        tasks.register(AddPlatformOwner);
     }
     async fn truncate(ctx: &AppContext) -> Result<()> {
         truncate_table(&ctx.db, outbox::Entity).await?;

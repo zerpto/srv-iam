@@ -50,9 +50,12 @@ README "Extending (enterprise)" shows how they are used.
 
 ## Extensions and permissions
 
-- Permission keys are `{extension}.{resource}.{action}` and come only from
-  extension manifests (`models::permissions::Catalogue`). A new IAM permission
-  goes in `../federation/manifest.yaml`, never in Rust.
+- Permission keys are `{tenant}.{extension}.{resource}.{action}` and come only
+  from extension manifests, which write them as `{resource}.{action}`
+  (`models::permissions::Catalogue`). A new IAM permission goes in
+  `../federation/manifest.yaml`; Rust names it only where it checks it.
+- Only the `zerpto` tenant (`models::tenants::PLATFORM_KEY`) publishes
+  extensions and owns the core ones.
 - Another service's manifest is never copied here: it lives in that project's
   `federation/` and `extensions::sync` fetches it.
 - The configured address (`settings.extensions.core_manifest_urls`) is the core

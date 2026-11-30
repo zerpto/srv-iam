@@ -20,7 +20,7 @@ async fn tenant_endpoints_need_a_token() {
         assert_eq!(
             request
                 .post("/v1/iam/tenants")
-                .json(&json!({"name": "Acme"}))
+                .json(&json!({"key": "acme", "name": "Acme"}))
                 .await
                 .status_code(),
             401

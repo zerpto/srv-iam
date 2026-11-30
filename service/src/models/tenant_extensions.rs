@@ -81,7 +81,7 @@ impl Model {
             .collect())
     }
 
-    /// Enables those of `wanted` the tenant lacks, and returns their keys.
+    /// Enables those of `wanted` the tenant lacks, and returns their full keys.
     pub(super) async fn add_missing<C: ConnectionTrait>(
         db: &C,
         tenant_id: Uuid,
@@ -100,7 +100,7 @@ impl Model {
             }
             .insert(db)
             .await?;
-            added.push(extension.key.clone());
+            added.push(extension.full_key());
         }
         added.sort();
         Ok(added)
@@ -123,11 +123,12 @@ impl Model {
     }
 
     /// Enables an approved extension and everything it depends on. Returns the
-    /// extension and the keys of the dependencies switched on by this call.
+    /// extension and the full keys of the dependencies switched on by this call.
     ///
     /// # Errors
     ///
-    /// `NotFound` when it is not an approved extension.
+    /// `NotApproved` for the tenant's own extension that is not approved, and
+    /// `NotFound` for any other that is not.
     pub async fn enable(
         db: &DatabaseConnection,
         tenant_id: Uuid,
@@ -135,12 +136,16 @@ impl Model {
     ) -> Outcome<(extensions::Model, Vec<String>)> {
         let txn = db.begin().await?;
         extensions::lock(&txn).await?;
-        let Some(extension) = extensions::Model::find_by_api_id(&txn, api_id)
-            .await?
-            .filter(extensions::Model::is_approved)
-        else {
+        let Some(extension) = extensions::Model::find_by_api_id(&txn, api_id).await? else {
             return Ok(Err(ExtensionError::NotFound));
         };
+        if !extension.is_approved() {
+            return Ok(Err(if extension.owner_tenant_id == tenant_id {
+                ExtensionError::NotApproved
+            } else {
+                ExtensionError::NotFound
+            }));
+        }
         let dependencies = extension.dependencies(&txn).await?;
         let also_enabled = Self::add_missing(&txn, tenant_id, &dependencies).await?;
         Self::add_missing(&txn, tenant_id, std::slice::from_ref(&extension)).await?;
@@ -170,6 +175,7 @@ impl Model {
         if extension.core {
             return Ok(Err(ExtensionError::IsCore));
         }
+        let full_key = extension.full_key();
         for other in Self::active(&txn, Some(tenant_id)).await? {
             if other.id == extension.id {
                 continue;
@@ -178,10 +184,10 @@ impl Model {
                 manifest
                     .requires
                     .service_keys()
-                    .contains(&extension.key.as_str())
+                    .contains(&full_key.as_str())
             });
             if depends {
-                return Ok(Err(ExtensionError::Required(other.key)));
+                return Ok(Err(ExtensionError::Required(other.full_key())));
             }
         }
         Entity::delete_many()

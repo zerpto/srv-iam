@@ -59,6 +59,7 @@ async fn declared(
     let mut settings = Vec::new();
     for extension in tenant_extensions::Model::active(&ctx.db, tenant_id).await? {
         if let Some(frontend) = extension.live_manifest()?.and_then(|m| m.frontend) {
+            let frontend = frontend.qualified(&extension.owner_key, &extension.key);
             entries.extend(frontend.menu);
             settings.extend(frontend.settings_menu);
         }

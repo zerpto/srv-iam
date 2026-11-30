@@ -13,6 +13,7 @@ use crate::models::{
 #[derive(Debug, Serialize, Deserialize, TS)]
 pub struct Tenant {
     pub id: String,
+    pub key: String,
     pub name: String,
     pub legal_name: Option<String>,
     /// NPWP.
@@ -35,6 +36,7 @@ impl From<tenants::Model> for Tenant {
         Self {
             id: tenant.api_id(),
             address: tenant.address().map(Address::from),
+            key: tenant.key,
             name: tenant.name,
             legal_name: tenant.legal_name,
             tax_id: tenant.tax_id,

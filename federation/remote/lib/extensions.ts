@@ -3,7 +3,7 @@ import { useAllRows } from "@/lib/api/use-cursor-list";
 
 export type { Extension } from "@/lib/api/extensions-client";
 
-/** A manifest requirement such as `partner >=1.0`, split into the extension key and version range. */
+/** A manifest requirement such as `@zerpto/partner >=1.0`: the full key and the version range. */
 export function parseRequirement(requirement: string) {
   const [key, ...range] = requirement.trim().split(/\s+/);
   return { key, range: range.join(" ") };
@@ -15,11 +15,13 @@ export function useExtensions() {
   return { ...list, extensions: list.rows };
 }
 
-/** The enabled extensions that require `key`; while there are any, it can't be disabled. */
-export function enabledDependents(extensions: Extension[], key: string) {
+/** The enabled extensions that require `fullKey`; while there are any, it can't be disabled. */
+export function enabledDependents(extensions: Extension[], fullKey: string) {
   return extensions.filter(
     (extension) =>
       extension.enabled &&
-      extension.manifest?.requires.services.some((entry) => parseRequirement(entry).key === key),
+      extension.manifest?.requires.services.some(
+        (entry) => parseRequirement(entry).key === fullKey,
+      ),
   );
 }

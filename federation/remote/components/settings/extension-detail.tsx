@@ -64,7 +64,7 @@ export function ExtensionDetail({ id }: { id: string }) {
   }
 
   const extension = query.data;
-  const dependents = enabledDependents(extensions, extension.key);
+  const dependents = enabledDependents(extensions, extension.fullKey);
 
   return (
     <PageContainer>
@@ -161,7 +161,7 @@ function Manifest({ manifest, all }: { manifest: ExtensionManifest; all: Extensi
           <ul className="divide-y divide-zinc-200 dark:divide-white/10">
             {manifest.requires.services.map((requirement) => {
               const { key, range } = parseRequirement(requirement);
-              const found = all.find((extension) => extension.key === key);
+              const found = all.find((extension) => extension.fullKey === key);
               return (
                 <li
                   key={requirement}

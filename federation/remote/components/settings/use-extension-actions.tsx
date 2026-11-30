@@ -41,7 +41,7 @@ export function useExtensionActions(all: Extension[]) {
       if (result.status === 404) await refresh();
     } else {
       const names = result.data.alsoEnabled.map(
-        (key) => all.find((other) => other.key === key)?.name ?? key,
+        (key) => all.find((other) => other.fullKey === key)?.name ?? key,
       );
       toast.success(t("enabledToast", { name: extension.name }), {
         description: names.length
@@ -59,7 +59,7 @@ export function useExtensionActions(all: Extension[]) {
    */
   function conflictMessage(extension: Extension, apiMessage: string) {
     if (extension.core) return t("coreError", { name: extension.name });
-    const names = enabledDependents(all, extension.key).map((other) => other.name);
+    const names = enabledDependents(all, extension.fullKey).map((other) => other.name);
     if (names.length === 0)
       return apiMessage || t("requiredUnknownError", { name: extension.name });
     return t("requiredError", {
