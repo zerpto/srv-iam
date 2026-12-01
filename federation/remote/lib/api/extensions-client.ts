@@ -7,7 +7,7 @@
  * Both classes extend the SDK runtime's `BaseAPI`. `ExtensionsApi` holds the operations of a
  * signed-in user and gets the app's configuration, auth middleware included. `ExtensionRegistryApi`
  * holds the platform operator's registration, which must get a configuration without that
- * middleware (see `sdk.ts`). Reviewing extensions isn't in the app.
+ * middleware (see `sdk.ts`).
  * PLATFORM_KEY disabled for now: registration doesn't send the operator's key yet.
  */
 import { BaseAPI } from "@zerpto/sdk";
@@ -35,6 +35,18 @@ export type MenuGroup = {
 
 export type Menu = { items: MenuItem[]; groups: MenuGroup[] };
 
+/** One entry of the tenant settings menu. */
+export type SettingsMenuItem = {
+  key: string;
+  /** `null` outside any group. */
+  group: string | null;
+  order: number;
+  icon: string;
+  label: LocalizedText;
+  route: string;
+  permission: string | null;
+};
+
 export type ManifestPermission = {
   key: string;
   kind: "read" | "write";
@@ -51,6 +63,7 @@ export type ExtensionFrontend = {
   /** Shared libraries and the version range the extension accepts for each. */
   shared: Record<string, string>;
   menu: MenuItem[];
+  settingsMenu: SettingsMenuItem[];
 };
 
 export type ExtensionManifest = {
@@ -77,7 +90,13 @@ export type Extension = {
   status: "pending_review" | "approved" | "rejected";
   /** Whether the signed-in user's tenant uses it. */
   enabled: boolean | null;
+  owner: { id: string; key: string; name: string };
+  /** The approved manifest, which is live. */
   manifest: ExtensionManifest | null;
+  /** Waiting for review. This and the next two are `null` outside the owner tenant. */
+  pendingManifest: ExtensionManifest | null;
+  manifestUrl: string | null;
+  rejectionReason: string | null;
 };
 
 type Pagination = { page: number; perPage: number; totalItems: number; totalPages: number };
@@ -93,11 +112,22 @@ type WireManifest = Omit<ExtensionManifest, "coreApi" | "backend" | "frontend"> 
     publishes: string[];
     permissions: (Omit<ManifestPermission, "minimumPlan"> & { minimum_plan: "free" | "paid" })[];
   };
-  frontend?: (Omit<ExtensionFrontend, "menu"> & { menu: WireMenuItem[] }) | null;
+  frontend?:
+    | (Omit<ExtensionFrontend, "menu" | "settingsMenu"> & {
+        menu?: WireMenuItem[];
+        settings_menu?: SettingsMenuItem[];
+      })
+    | null;
 };
-type WireExtension = Omit<Extension, "manifest" | "fullKey"> & {
+type WireExtension = Omit<
+  Extension,
+  "fullKey" | "manifest" | "pendingManifest" | "manifestUrl" | "rejectionReason"
+> & {
   full_key: string;
   manifest: WireManifest | null;
+  pending_manifest: WireManifest | null;
+  manifest_url: string | null;
+  rejection_reason: string | null;
 };
 type WirePagination = { page: number; per_page: number; total_items: number; total_pages: number };
 
@@ -127,31 +157,49 @@ function qualify(manifest: ExtensionManifest, fullKey: string): ExtensionManifes
     frontend: frontend && {
       ...frontend,
       menu: frontend.menu.map(entry),
+      settingsMenu: frontend.settingsMenu.map(entry),
     },
   };
 }
 
-function extension({ manifest, full_key: fullKey, ...wire }: WireExtension): Extension {
-  const rest = { ...wire, fullKey };
-  if (!manifest) return { ...rest, manifest: null };
-  const { core_api, backend, frontend, ...other } = manifest;
-  return {
-    ...rest,
-    manifest: qualify(
-      {
-        ...other,
-        coreApi: core_api,
-        backend: {
-          publishes: backend.publishes,
-          permissions: backend.permissions.map(({ minimum_plan, ...permission }) => ({
-            ...permission,
-            minimumPlan: minimum_plan,
-          })),
-        },
-        frontend: frontend && { ...frontend, menu: frontend.menu.map(menuItem) },
+function manifestOf(wire: WireManifest, fullKey: string): ExtensionManifest {
+  const { core_api, backend, frontend, ...other } = wire;
+  return qualify(
+    {
+      ...other,
+      coreApi: core_api,
+      backend: {
+        publishes: backend.publishes,
+        permissions: backend.permissions.map(({ minimum_plan, ...permission }) => ({
+          ...permission,
+          minimumPlan: minimum_plan,
+        })),
       },
-      fullKey,
-    ),
+      frontend: frontend && {
+        ...frontend,
+        menu: (frontend.menu ?? []).map(menuItem),
+        settingsMenu: frontend.settings_menu ?? [],
+      },
+    },
+    fullKey,
+  );
+}
+
+function extension({
+  full_key: fullKey,
+  manifest,
+  pending_manifest,
+  manifest_url,
+  rejection_reason,
+  ...wire
+}: WireExtension): Extension {
+  return {
+    ...wire,
+    fullKey,
+    manifest: manifest && manifestOf(manifest, fullKey),
+    pendingManifest: pending_manifest && manifestOf(pending_manifest, fullKey),
+    manifestUrl: manifest_url,
+    rejectionReason: rejection_reason,
   };
 }
 
@@ -219,6 +267,44 @@ export class ExtensionsApi extends BaseAPI {
       "POST",
     );
     return { data: extension(body.data), meta: body.meta };
+  }
+
+  /** POST /v1/iam/extensions/{id}/approve */
+  async approveExtension({ id }: { id: string }) {
+    const body = await this.send<{ data: WireExtension; meta: object }>(
+      `/v1/iam/extensions/${encodeURIComponent(id)}/approve`,
+      undefined,
+      "POST",
+    );
+    return { data: extension(body.data), meta: body.meta };
+  }
+
+  /** POST /v1/iam/extensions/{id}/reject */
+  async rejectExtension({ id, reason }: { id: string; reason: string }) {
+    const response = await this.request({
+      path: `/v1/iam/extensions/${encodeURIComponent(id)}/reject`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: { reason },
+    });
+    const body = (await response.json()) as { data: WireExtension; meta: object };
+    return { data: extension(body.data), meta: body.meta };
+  }
+
+  /** POST /v1/iam/extensions/{id}/refresh */
+  async refreshExtension({ id }: { id: string }) {
+    const body = await this.send<{ data: WireExtension; meta: object }>(
+      `/v1/iam/extensions/${encodeURIComponent(id)}/refresh`,
+      undefined,
+      "POST",
+    );
+    return { data: extension(body.data), meta: body.meta };
+  }
+
+  /** GET /v1/iam/tenant: only its `key`, which the SDK's `Tenant` doesn't have yet. */
+  async getTenantKey() {
+    const body = await this.send<{ data: { key: string }; meta: object }>("/v1/iam/tenant");
+    return { data: body.data.key, meta: body.meta };
   }
 
   /** GET /v1/iam/menu */

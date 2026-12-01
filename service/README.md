@@ -44,7 +44,7 @@ value comes from an env var, so nothing is hard-coded per machine.
 | `SENTRY_DSN` | Error reporting (off when empty) |
 | `WEB_APP_URL` | CORS origin of the web app |
 | `REFERENCE_DATA_GRPC_URL` | Reference-data service (gRPC), asked to check a tenant's address |
-| `PLATFORM_API_KEY` | The platform operator's key (`X-Platform-Key`) for the extension registry. Empty refuses every operator call. **Temporarily not checked** on approve and reject, which are open to anyone who can reach the service (see `controllers/extensions.rs`) |
+| `PLATFORM_API_KEY` | The platform operator's key (`X-Platform-Key`) for the extension registry. Empty refuses every operator call. Approving and rejecting also accept a reviewer's access token |
 | `EXTENSION_ALLOWED_HOSTS` | Internal hosts a manifest may be fetched from over plain HTTP, comma-separated. HTTPS needs no entry |
 | `IAM_MANIFEST_URL`, `REFERENCE_DATA_MANIFEST_URL`, `RELAY_MANIFEST_URL` | Where those core extensions serve `manifest.yaml`, fetched at startup and stored as `manifest_url`. Required in production; empty means not fetched |
 | `BILLING_MANIFEST_URL` | The same for billing. Optional: empty leaves billing out |
@@ -57,7 +57,8 @@ permissions are stored and checked as `{tenant}.{extension}.{resource}.{action}`
 `reference-data`, `relay`, `billing`) are the `zerpto` tenant's, installed with the platform and always enabled.
 
 At present only the `zerpto` tenant publishes: a user there with `zerpto.iam.extensions.publish` registers and
-refreshes extensions, and the platform operator approves or rejects them. Other tenants see approved extensions only;
+refreshes extensions. Approving and rejecting takes the platform operator's key, or a `zerpto` user with
+`zerpto.iam.extensions.review`, who may review what they sent. Other tenants see approved extensions only;
 the owner also sees its own in every status, with the manifest address, the waiting manifest and the rejection reason.
 Each tenant enables the approved ones, and a new tenant starts with all of them. Permissions, `/v1/auth/me` and
 `/v1/iam/menu` only count core and enabled extensions.

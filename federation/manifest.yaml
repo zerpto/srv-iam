@@ -25,6 +25,7 @@ backend:
     - { key: roles.manage, kind: write, minimum_plan: free, description: "Create, change and delete custom roles." }
     - { key: extensions.manage, kind: write, minimum_plan: free, description: "Enable and disable the company's extensions." }
     - { key: extensions.publish, kind: write, minimum_plan: free, description: "Register extensions and send new versions of them." }
+    - { key: extensions.review, kind: write, minimum_plan: free, description: "Approve and reject extension manifests (the zerpto tenant only)." }
     - { key: approval-rules.read, kind: read, minimum_plan: free, description: "View approval rules." }
     - { key: api-keys.read, kind: read, minimum_plan: free, description: "View API keys." }
 frontend:

@@ -22,9 +22,6 @@ use crate::{
     },
     http::{
         auth_session::AuthSession,
-        // TODO: restore `PlatformOperator` with the `X-Platform-Key` check of
-        // approve and reject.
-        // platform_key::{PlatformOperator, Viewer},
         platform_key::Viewer,
         v1::{
             requests::extensions::{RegisterExtensionRequest, RejectExtensionRequest},
@@ -41,6 +38,7 @@ use crate::{
 
 const MANAGE: [&str; 1] = ["zerpto.iam.extensions.manage"];
 const PUBLISH: [&str; 1] = ["zerpto.iam.extensions.publish"];
+const REVIEW: [&str; 1] = ["zerpto.iam.extensions.review"];
 
 fn manifest_problem(err: &ManifestError) -> Problem {
     match err {
@@ -195,6 +193,24 @@ async fn enabled_by(ctx: &AppContext, tenant_id: Option<Uuid>) -> Result<HashSet
         Some(tenant_id) => tenant_extensions::Model::enabled_ids(&ctx.db, tenant_id).await?,
         None => HashSet::new(),
     })
+}
+
+/// Lets the platform operator or a reviewer through: a user of the platform
+/// tenant with the review permission. Returns the reviewer's tenant, `None` for
+/// the operator.
+async fn review_access(ctx: &AppContext, viewer: Viewer) -> Result<Option<Uuid>, Problem> {
+    let Viewer::User(session) = viewer else {
+        return Ok(None);
+    };
+    session.user(ctx).await?;
+    // The permission alone is not enough: any tenant's owner holds every key.
+    if session.access(ctx).await?.scope.tenant.key != PLATFORM_KEY {
+        return Err(Problem::forbidden(
+            "reviewer_not_allowed",
+            "Your tenant cannot review extensions.",
+        ));
+    }
+    Ok(Some(session.authorize(ctx, &REVIEW).await?.tenant_id()))
 }
 
 /// Whether a user of `tenant_id` may see the extension at all.
@@ -385,45 +401,49 @@ pub async fn refresh(
     answer(&ctx, StatusCode::OK, row, reader, EmptyMeta::default()).await
 }
 
-/// `POST /v1/iam/extensions/{id}/approve`
+/// `POST /v1/iam/extensions/{id}/approve`, for a reviewer.
 ///
 /// # Errors
 ///
-/// Refuses an unknown extension and any change the registry does not allow.
+/// `401` without a credential, `403` for a user who may not review, and a
+/// refusal for an unknown extension or any change the registry does not allow.
 /// Fails too when it cannot be saved.
 #[debug_handler]
 pub async fn approve(
     State(ctx): State<AppContext>,
-    // TODO: X-Platform-Key check is off for now; anyone can call this.
-    // _operator: PlatformOperator,
+    viewer: Viewer,
     Path(id): Path<String>,
 ) -> ApiResult {
+    let tenant_id = review_access(&ctx, viewer).await?;
     let current = find(&ctx, &id).await?;
     let row = extensions::Model::approve(&ctx.db, current.id)
         .await?
         .map_err(|err| approval_problem(&err))?;
-    answer(&ctx, StatusCode::OK, row, None, EmptyMeta::default()).await
+    let enabled = enabled_by(&ctx, tenant_id).await?;
+    let reader = tenant_id.map(|tenant_id| (Some(tenant_id), &enabled));
+    answer(&ctx, StatusCode::OK, row, reader, EmptyMeta::default()).await
 }
 
-/// `POST /v1/iam/extensions/{id}/reject`
+/// `POST /v1/iam/extensions/{id}/reject`, for a reviewer.
 ///
 /// # Errors
 ///
-/// Refuses an unknown extension and any change the registry does not allow.
-/// Fails too when it cannot be saved.
+/// As [`approve`], and `422` without a `reason`.
 #[debug_handler]
 pub async fn reject(
     State(ctx): State<AppContext>,
-    // TODO: X-Platform-Key check is off for now; anyone can call this.
-    // _operator: PlatformOperator,
+    viewer: Viewer,
     Path(id): Path<String>,
     ValidatedJson(req): ValidatedJson<RejectExtensionRequest>,
 ) -> ApiResult {
+    let tenant_id = review_access(&ctx, viewer).await?;
     let current = find(&ctx, &id).await?;
     let row = extensions::Model::reject(&ctx.db, current.id, req.reason.trim())
         .await?
         .map_err(|err| extension_problem(&err))?;
-    answer(&ctx, StatusCode::OK, row, None, EmptyMeta::default()).await
+    let enabled = enabled_by(&ctx, tenant_id).await?;
+    let reader = tenant_id.map(|tenant_id| (Some(tenant_id), &enabled));
+    answer(&ctx, StatusCode::OK, row, reader, EmptyMeta::default()).await
 }
 
 /// `POST /v1/iam/extensions/{id}/enable`: switch it on for the company.

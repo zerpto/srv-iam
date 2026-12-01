@@ -20,8 +20,7 @@ async fn extension_and_menu_endpoints_need_a_credential() {
                 .status_code(),
             401
         );
-        // TODO: add "approve" and "reject" back with the X-Platform-Key check.
-        for action in ["refresh", "enable", "disable"] {
+        for action in ["refresh", "approve", "reject", "enable", "disable"] {
             let path = format!("/v1/iam/extensions/{EXTENSION}/{action}");
             assert_eq!(request.post(&path).await.status_code(), 401, "{action}");
         }

@@ -5,9 +5,9 @@ import { PlusIcon, PuzzlePieceIcon } from "@heroicons/react/24/outline";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Can } from "@/components/ui/can";
 import { Section } from "@/components/ui/detail";
 import { EmptyState, PageContainer, PageHeader, QueryError } from "@/components/ui/page";
+import { useExtensionRights } from "@/lib/extension-rights";
 import { type Extension, useExtensions } from "@/lib/extensions";
 import { useUrlParam } from "@/lib/use-url-state";
 import { ExtensionCard, ExtensionCardsSkeleton, extensionGrid } from "./extension-card";
@@ -30,14 +30,15 @@ const tabClass =
   "relative -mb-px inline-flex items-center border-b-2 border-transparent px-1 py-2.5 text-sm font-medium whitespace-nowrap text-zinc-500 transition-colors hover:text-zinc-900 focus:outline-none data-focus:outline-2 data-focus:outline-offset-2 data-focus:outline-brand-600 data-selected:border-brand-600 data-selected:text-zinc-900 dark:text-zinc-400 dark:hover:text-white dark:data-selected:border-brand-500 dark:data-selected:text-white";
 
 /**
- * GET /v1/iam/extensions: the approved extensions as cards, one tab per kind of maker, and which of
- * them this workspace uses. The open tab is kept in `?tab=`.
+ * GET /v1/iam/extensions: the approved extensions and the workspace's own as cards, one tab per kind
+ * of maker, and which of them this workspace uses. The open tab is kept in `?tab=`.
  */
 export function ExtensionsSettings() {
   const t = useTranslations("extensions");
   // The API can't filter by party, so every page is loaded before the tabs sort the extensions out.
   const list = useExtensions();
   const actions = useExtensionActions(list.extensions);
+  const { canPublish } = useExtensionRights();
   const [registering, setRegistering] = useState(false);
   const [tab, setTab] = useUrlParam<(typeof TABS)[number]>("tab", "official", TABS);
 
@@ -72,15 +73,12 @@ export function ExtensionsSettings() {
         title={t("title")}
         description={t("pageDescription")}
         actions={
-          // For the platform operator (no tenant role identifies them).
-          // PLATFORM_KEY disabled for now: the key is what the API checks.
-          // Shown beside the page's other changes so it stays out of ordinary members' way.
-          <Can>
+          canPublish ? (
             <Button variant="secondary" onClick={() => setRegistering(true)}>
               <PlusIcon aria-hidden="true" className="size-5" />
               {t("register.open")}
             </Button>
-          </Can>
+          ) : undefined
         }
       />
 

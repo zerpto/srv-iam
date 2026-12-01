@@ -3,30 +3,40 @@
 import { ArrowLeftIcon } from "@heroicons/react/20/solid";
 import clsx from "clsx";
 import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
 import { GROUP_IDS } from "@/components/app/server-menu";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/ui/can";
 import { tableStyles } from "@/components/ui/data-table";
 import { DetailMeta, detailStyles, Section } from "@/components/ui/detail";
 import { PageContainer, PageHeader, QueryError } from "@/components/ui/page";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TextLink } from "@/components/ui/text-link";
 import type { ExtensionManifest } from "@/lib/api/extensions-client";
 import { useApiQuery } from "@/lib/api/query";
 import { sdk } from "@/lib/api/sdk";
+import { useExtensionRights } from "@/lib/extension-rights";
 import {
   enabledDependents,
   type Extension,
   parseRequirement,
   useExtensions,
 } from "@/lib/extensions";
+import { menuEntries } from "@/lib/manifest-changes";
 import type { Locale } from "@/i18n/config";
+import { ExtensionReview } from "./extension-review";
 import { ExtensionStatusBadge } from "./extension-status-badge";
+import { RefreshExtensionButton } from "./refresh-extension-button";
 import { useExtensionActions } from "./use-extension-actions";
 
 const LIST = "/settings/extensions";
 
-/** GET /v1/iam/extensions/{id}: one extension, its manifest, and the enable / disable action. */
+/**
+ * GET /v1/iam/extensions/{id}: one extension, its manifest, the enable / disable action and, for the
+ * platform tenant, the review of a waiting manifest.
+ */
 export function ExtensionDetail({ id }: { id: string }) {
   const t = useTranslations("extensions");
   const query = useApiQuery("/v1/iam/extensions/{id}", { id }, (request) =>
@@ -35,6 +45,9 @@ export function ExtensionDetail({ id }: { id: string }) {
   // Names the dependencies and dependents; the page works without it.
   const { extensions } = useExtensions();
   const actions = useExtensionActions(extensions);
+  const rights = useExtensionRights();
+  // Which manifest is shown while one waits beside the live one.
+  const [shown, setShown] = useState<"pending" | "live">("pending");
 
   if (query.isPending) {
     return (
@@ -65,6 +78,11 @@ export function ExtensionDetail({ id }: { id: string }) {
 
   const extension = query.data;
   const dependents = enabledDependents(extensions, extension.fullKey);
+  const { manifest, pendingManifest } = extension;
+  const displayed =
+    pendingManifest && (shown === "pending" || !manifest) ? pendingManifest : manifest;
+  const canRefresh =
+    rights.canPublish && !extension.core && extension.owner.key === rights.tenantKey;
 
   return (
     <PageContainer>
@@ -74,25 +92,37 @@ export function ExtensionDetail({ id }: { id: string }) {
         description={extension.description}
         actions={
           extension.core ? undefined : (
-            <Can>
-              {extension.enabled ? (
-                <Button variant="secondary" onClick={() => actions.askDisable(extension)}>
-                  {t("disable")}
-                </Button>
-              ) : (
-                <Button
-                  loading={actions.pendingId === extension.id}
-                  onClick={() => void actions.enable(extension)}
-                >
-                  {t("enable")}
-                </Button>
+            <div className="flex flex-wrap gap-2">
+              {canRefresh && <RefreshExtensionButton extension={extension} />}
+              {extension.status === "approved" && (
+                <Can>
+                  {extension.enabled ? (
+                    <Button variant="secondary" onClick={() => actions.askDisable(extension)}>
+                      {t("disable")}
+                    </Button>
+                  ) : (
+                    <Button
+                      loading={actions.pendingId === extension.id}
+                      onClick={() => void actions.enable(extension)}
+                    >
+                      {t("enable")}
+                    </Button>
+                  )}
+                </Can>
               )}
-            </Can>
+            </div>
           )
         }
       />
 
       <Section.Wrapper>
+        {extension.rejectionReason && (
+          <Section>
+            <Section.Content>
+              <Alert>{t("review.rejected", { reason: extension.rejectionReason })}</Alert>
+            </Section.Content>
+          </Section>
+        )}
         <Section>
           <dl className={clsx(detailStyles.grid, "grid-cols-2 sm:grid-cols-4")}>
             <DetailMeta label={t("status")}>
@@ -106,6 +136,11 @@ export function ExtensionDetail({ id }: { id: string }) {
             {extension.manifest && (
               <DetailMeta label={t("coreApi")}>
                 <span className="font-mono">{extension.manifest.coreApi}</span>
+              </DetailMeta>
+            )}
+            {extension.manifestUrl && (
+              <DetailMeta label={t("register.manifestUrl")} className="col-span-2 sm:col-span-4">
+                <span className="font-mono break-all">{extension.manifestUrl}</span>
               </DetailMeta>
             )}
             {!extension.core && dependents.length > 0 && (
@@ -125,8 +160,26 @@ export function ExtensionDetail({ id }: { id: string }) {
           )}
         </Section>
 
-        {extension.manifest ? (
-          <Manifest manifest={extension.manifest} all={extensions} />
+        <ExtensionReview extension={extension} canReview={rights.canReview} />
+
+        {manifest && pendingManifest && (
+          <Section>
+            <div className="py-3 pr-(--gutter) pl-(--row-start)">
+              <SegmentedControl
+                label={t("review.manifestShown")}
+                value={shown}
+                onChange={setShown}
+                options={[
+                  { value: "pending", label: t("review.waiting") },
+                  { value: "live", label: t("review.live") },
+                ]}
+              />
+            </div>
+          </Section>
+        )}
+
+        {displayed ? (
+          <Manifest manifest={displayed} all={extensions} />
         ) : (
           <Section>
             <Section.Content className="text-sm text-zinc-500 dark:text-zinc-400">
@@ -141,12 +194,12 @@ export function ExtensionDetail({ id }: { id: string }) {
   );
 }
 
-/** What the approved manifest declares: dependencies, permissions and menu entries. */
+/** What a manifest declares: dependencies, permissions and menu entries. */
 function Manifest({ manifest, all }: { manifest: ExtensionManifest; all: Extension[] }) {
   const t = useTranslations("extensions");
   const ts = useTranslations("shell");
   const locale = useLocale() as Locale;
-  const menu = manifest.frontend?.menu ?? [];
+  const menu = menuEntries(manifest);
   const groupName = (key: string | null) => {
     const group = key ? GROUP_IDS[key] : undefined;
     return group ? ts(`groups.${group}`) : (key ?? "—");

@@ -162,7 +162,9 @@
     "manifestUrlRequired": "Masukkan alamat manifes.",
     "manifestUrlInvalid": "Masukkan alamat http atau https yang valid.",
     "platformKeyRequired": "Masukkan kunci platform.",
-    "platformKeyInvalid": "Kunci platform berisi karakter yang tidak dapat dikirim. Periksa teks yang Anda tempel."
+    "platformKeyInvalid": "Kunci platform berisi karakter yang tidak dapat dikirim. Periksa teks yang Anda tempel.",
+    "rejectReasonRequired": "Jelaskan apa yang salah pada manifest.",
+    "rejectReasonTooLong": "Maksimal 2000 karakter."
   },
   "errors": {
     "network": "Tidak dapat terhubung ke server. Periksa koneksi Anda lalu coba lagi.",
@@ -657,6 +659,45 @@
       "done": "Selesai",
       "descriptionNoKey": "Mendaftarkan ekstensi resmi dari alamat manifesnya, untuk ditinjau sebelum dapat dipakai siapa pun.",
       "networkErrorNoKey": "Permintaan tidak mendapat jawaban. Periksa koneksi Anda lalu coba lagi. Pendaftaran bisa saja sudah atau belum terjadi."
+    },
+    "updateWaiting": "Pembaruan menunggu",
+    "review": {
+      "title": "Menunggu peninjauan",
+      "newHint": "Versi {version} masih baru. Belum ada yang dapat memakainya sebelum disetujui.",
+      "updateHint": "Versi {version} mengubah hal berikut. Versi aktif tetap dipakai sampai ini disetujui.",
+      "otherChanges": "Hanya nama, deskripsi, atau detail lain yang berbeda.",
+      "approve": "Setujui",
+      "reject": "Tolak",
+      "approveTitle": "Setujui {name}?",
+      "approveNewBody": "Ekstensi tersedia untuk semua workspace, yang kemudian dapat mengaktifkannya.",
+      "approveUpdateBody": "Perubahan langsung berlaku di semua workspace yang memakainya.",
+      "approvedToast": "{name} disetujui",
+      "rejectTitle": "Tolak {name}?",
+      "rejectBody": "Manifest yang menunggu dibuang. Versi yang sudah disetujui tetap aktif.",
+      "reason": "Alasan",
+      "reasonHint": "Penerbit dapat membacanya, jadi jelaskan apa yang perlu diperbaiki.",
+      "rejectedToast": "{name} ditolak",
+      "rejected": "Peninjauan terakhir ditolak: {reason}",
+      "refresh": "Ambil ulang manifest",
+      "refreshedToast": "Manifest diambil dan menunggu peninjauan.",
+      "unchangedToast": "Manifest tidak berubah.",
+      "manifestShown": "Manifest yang ditampilkan",
+      "waiting": "Menunggu peninjauan",
+      "live": "Aktif",
+      "kinds": {
+        "added": "Ditambah",
+        "removed": "Dihapus",
+        "changed": "Diubah"
+      },
+      "areas": {
+        "version": "Versi",
+        "dependencies": "Dependensi",
+        "requiredPermissions": "Bergantung pada",
+        "permissions": "Izin",
+        "events": "Event",
+        "menu": "Entri menu",
+        "app": "Frontend"
+      }
     }
   }
 }

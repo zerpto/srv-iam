@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircleIcon, PuzzlePieceIcon } from "@heroicons/react/24/outline";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -13,6 +14,7 @@ import { Dialog, DialogActions } from "@/components/ui/dialog";
 // PLATFORM_KEY disabled for now
 // import { PasswordField } from "@/components/ui/password-field";
 import { TextField } from "@/components/ui/text-field";
+import { invalidateResource } from "@/lib/api/invalidate";
 import { registerExtension } from "@/lib/api/platform-api";
 import { useApiErrorMessage } from "@/lib/api/use-error-message";
 import type { Extension } from "@/lib/extensions";
@@ -40,6 +42,7 @@ export function RegisterExtensionDialog({ open, onClose }: { open: boolean; onCl
   const tc = useTranslations("common");
   const tv = useTranslations("validation");
   const errorMessage = useApiErrorMessage();
+  const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
   const [registered, setRegistered] = useState<Extension | null>(null);
   const schema = useMemo(() => createRegisterExtensionSchema(tv), [tv]);
@@ -69,6 +72,7 @@ export function RegisterExtensionDialog({ open, onClose }: { open: boolean; onCl
     if (result.ok) {
       reset(EMPTY);
       setRegistered(result.data);
+      await invalidateResource(queryClient, "/v1/iam/extensions");
       return;
     }
     // PLATFORM_KEY disabled for now: with the key on, a 401 is about the key. Until

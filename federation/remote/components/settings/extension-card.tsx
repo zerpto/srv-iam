@@ -47,7 +47,7 @@ export function ExtensionCard({
             {extension.core ? t("core") : t("optional")} ·{" "}
             {t("versionValue", { version: extension.version })}
           </p>
-          {!extension.core && (
+          {!extension.core && extension.status === "approved" && (
             <Can>
               {extension.enabled ? (
                 <Button
