@@ -6,7 +6,7 @@ use super::{address::Address, auth::TokenPair};
 use crate::models::{
     memberships,
     scope::Scope,
-    tenants::{self, COMPLEX, DEFAULT_CURRENCY, DEFAULT_FISCAL_YEAR_START_MONTH, DEFAULT_TIMEZONE},
+    tenants::{self, COMPLEX, DEFAULT_FISCAL_YEAR_START_MONTH, DEFAULT_TIMEZONE},
 };
 
 /// The profile and settings of a tenant (`Tenant` in the API contract).
@@ -36,13 +36,11 @@ impl From<tenants::Model> for Tenant {
         Self {
             id: tenant.api_id(),
             address: tenant.address().map(Address::from),
+            base_currency: tenant.base_currency_or_default(),
             key: tenant.key,
             name: tenant.name,
             legal_name: tenant.legal_name,
             tax_id: tenant.tax_id,
-            base_currency: tenant
-                .base_currency
-                .unwrap_or_else(|| DEFAULT_CURRENCY.to_string()),
             timezone: tenant
                 .timezone
                 .unwrap_or_else(|| DEFAULT_TIMEZONE.to_string()),

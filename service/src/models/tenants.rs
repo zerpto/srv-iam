@@ -111,6 +111,14 @@ impl Model {
             .ok_or(ModelError::EntityNotFound)
     }
 
+    /// The base currency (ISO 4217), or the default when none was chosen.
+    #[must_use]
+    pub fn base_currency_or_default(&self) -> String {
+        self.base_currency
+            .clone()
+            .unwrap_or_else(|| DEFAULT_CURRENCY.to_string())
+    }
+
     /// The address, if one has been set.
     #[must_use]
     pub fn address(&self) -> Option<Address> {

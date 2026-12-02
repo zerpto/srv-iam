@@ -113,13 +113,14 @@ Who calls or listens to IAM, and what they need from it.
 | Every other service | gRPC (`zerpto.iam.v1.Authorization/Authorize`) | Roles, permissions and plan check on every request (`require_any`) | Built: `src/grpc/authorization.rs` |
 | Billing (used by the enterprise edition) | gRPC (`zerpto.iam.v1.Seats/GetSeatsInUse`) | Seats in use of a tenant: active members plus pending invitations (an unknown tenant is 0) | Built: `src/grpc/seats.rs` |
 | Billing (used by the enterprise edition) | gRPC (`zerpto.iam.v1.PhoneVerifications/GetPhoneVerification`) | Whether a user has a verified phone and the stored phone hash, never the number (an unknown user is unverified with an empty hash), for one free trial per person and phone | Built: `src/grpc/phone_verifications.rs` |
+| Inventory | gRPC (`zerpto.iam.v1.Tenants/GetTenant`) | A tenant's base currency (the default `IDR` when none was chosen; an unknown tenant is `found: false` with an empty currency), for amounts such as the inventory valuation report | Built: `src/grpc/tenants.rs`. Inventory does not call it yet |
 | Accounting | Streaming event (NATS JetStream, outbox) | A tenant-created event, to seed the new tenant's chart of accounts | Not done: IAM does not publish it yet, and Accounting does not subscribe |
 
 These servers are registered in `src/grpc/server.rs`, answer from this service's database and answer
-`invalid_argument` for a malformed id. `Seats` and `PhoneVerifications` take plain UUIDs. `Authorize` takes API ids
-(`usr-...`, `ten-...`), as its contract says: callers forward what the access token carries. It decides by the same
-rules as IAM's own endpoints (`src/plans/decide.rs`); a non-owner writing on a locked plan is answered `DENIED`,
-because the contract has no read-only decision.
+`invalid_argument` for a malformed id. `Seats`, `PhoneVerifications` and `Tenants` take plain UUIDs.
+`Authorize` takes API ids (`usr-...`, `ten-...`), as its contract says: callers forward what the access token
+carries. It decides by the same rules as IAM's own endpoints (`src/plans/decide.rs`); a non-owner writing on a locked
+plan is answered `DENIED`, because the contract has no read-only decision.
 
 ### Services this service depends on
 

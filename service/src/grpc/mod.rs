@@ -10,3 +10,4 @@ pub mod phone_verifications;
 pub mod regions;
 pub mod seats;
 pub mod server;
+pub mod tenants;
