@@ -45,16 +45,19 @@ pub async fn show() -> impl IntoResponse {
 /// The manifest for a frontend at `extension_url`, the address where the browser reaches it. Unset
 /// or empty, that is `http://localhost:<frontend_port>`.
 fn render(extension_url: Option<&str>, frontend_port: Option<&str>) -> String {
-    let base = match extension_url.map(str::trim).filter(|url| !url.is_empty()) {
-        Some(url) => url.trim_end_matches('/').to_owned(),
-        None => format!(
+    let localhost = || {
+        format!(
             "http://localhost:{}",
             frontend_port
                 .map(str::trim)
                 .filter(|port| !port.is_empty())
                 .unwrap_or(DEFAULT_FRONTEND_PORT)
-        ),
+        )
     };
+    let base = extension_url
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+        .map_or_else(localhost, |url| url.trim_end_matches('/').to_owned());
     TEMPLATE.replace(REMOTE, &format!("{base}/mf/mf-manifest.json"))
 }
 
