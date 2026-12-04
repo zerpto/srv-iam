@@ -15,8 +15,9 @@ name: Build Docker Image
 # ghcr.io/<owner>/baseimg-runtime, at the tag in the repository variable BASE_IMAGE_TAG (default
 # 0.1.1, the version the Dockerfile uses; keep the two the same). Their packages must grant this repository read access.
 #
-# Cache. The image layers are cached in the registry, as ghcr.io/<owner>/<IMAGE_NAME>:buildcache. Any
-# tag can read it, so no run has to warm it first. The Dockerfile's cache mounts (crate downloads,
+# Cache. The image layers are cached in the registry, as the separate package
+# ghcr.io/<owner>/<IMAGE_NAME>-buildcache:cache, so the image's own package page shows only versions and
+# its pull command is never the cache. Any tag can read it, so no run has to warm it first. The Dockerfile's cache mounts (crate downloads,
 # sccache, Corepack, the pnpm store) last for one build only: a change to a lockfile downloads and
 # compiles its dependencies again.
 #
@@ -73,6 +74,7 @@ jobs:
           if [ "$RELEASE_PRERELEASE" = true ]; then prerelease=true; fi
           {
             echo "name=${owner}/${IMAGE_NAME}"
+            echo "cache=${owner}/${IMAGE_NAME}-buildcache:cache"
             echo "builder=${owner}/baseimg-builder:${BASE_IMAGE_TAG}"
             echo "runtime=${owner}/baseimg-runtime:${BASE_IMAGE_TAG}"
             echo "prerelease=${prerelease}"
@@ -112,5 +114,5 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=registry,ref=${{ steps.image.outputs.name }}:buildcache
-          cache-to: type=registry,ref=${{ steps.image.outputs.name }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true
+          cache-from: type=registry,ref=${{ steps.image.outputs.cache }}
+          cache-to: type=registry,ref=${{ steps.image.outputs.cache }},mode=max,image-manifest=true,oci-mediatypes=true
