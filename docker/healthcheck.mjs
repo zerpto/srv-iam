@@ -1,5 +1,6 @@
 /**
- * Healthy when the backend's `/_health` and the frontend's `/manifest.yaml` both answer. The ports
+ * Healthy when the backend's `/_health` and `/manifest.yaml` and the frontend's
+ * `/mf/mf-manifest.json` all answer. The ports
  * are the image's environment (set by the Dockerfile, changeable at run time). The same in every
  * service.
  */
@@ -13,7 +14,8 @@ const frontendPort =
 
 const urls = [
   `http://127.0.0.1:${process.env.PORT}/_health`,
-  `http://127.0.0.1:${frontendPort}/manifest.yaml`,
+  `http://127.0.0.1:${process.env.PORT}/manifest.yaml`,
+  `http://127.0.0.1:${frontendPort}/mf/mf-manifest.json`,
 ];
 
 try {

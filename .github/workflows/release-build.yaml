@@ -1,21 +1,26 @@
 name: Build Docker Image
 
-# Publishing a GitHub release builds the image from the repository's Dockerfile at the release's tag,
-# optimised (PRODUCTION=true), and publishes it as ghcr.io/<owner>/<IMAGE_NAME> for linux/amd64. The
-# tag must be a version (v1.2.3): the image is tagged 1.2.3, 1.2 and latest. A pre-release (the
-# release marked as one, or a tag such as v1.2.3-rc.1) gets only its own version.
+# Builds the image from the repository's Dockerfile at a release tag, optimised (PRODUCTION=true), and
+# publishes it as ghcr.io/<owner>/<IMAGE_NAME> for linux/amd64. The tag must be a version (v1.2.3): the
+# image is tagged 1.2.3, 1.2 and latest. A pre-release (a tag such as v1.2.3-rc.1, or a release marked
+# as one) gets only its own version.
+#
+# It starts in three ways:
+#   - tag.yaml starts it for the tag it has just pushed and made a release of. A tag or a release made
+#     with the workflow's own token starts no other workflow (GitHub's rule), so tag.yaml runs this one
+#     itself, through workflow_dispatch.
+#   - Publishing a release by hand on GitHub (release: published).
+#   - Actions > Build Docker Image > Run workflow, choosing a tag, to build or rebuild that version.
+# Run on a branch, it stops at the first step.
 #
 # The build starts from the base images of infra.container, ghcr.io/<owner>/baseimg-builder and
 # ghcr.io/<owner>/baseimg-runtime, at the tag in the repository variable BASE_IMAGE_TAG (default
-# 0.1.0, the version the Dockerfile uses; keep the two the same). Their packages must grant this repository read access.
+# 0.1.1, the version the Dockerfile uses; keep the two the same). Their packages must grant this repository read access.
 #
-# Caches. A release runs on its tag, and GitHub lets it restore only caches saved on that tag or on
-# the default branch. So a push to main that changes the dependencies or the Dockerfile runs the same
-# build without publishing, and saves the caches every release then starts from:
-#   - the BuildKit cache mounts (crate downloads, git dependencies, sccache's compiled crates, Corepack,
-#     the pnpm store), carried in and out of the builder by buildkit-cache-dance; Cargo's target
-#     directory is left out, as it is large and sccache refills it;
-#   - the image layers (type=gha).
+# Cache. The image layers are cached in the registry, as ghcr.io/<owner>/<IMAGE_NAME>:buildcache. Any
+# tag can read it, so no run has to warm it first. The Dockerfile's cache mounts (crate downloads,
+# sccache, Corepack, the pnpm store) last for one build only: a change to a lockfile downloads and
+# compiles its dependencies again.
 #
 # Repository secret needed: REPO_READ_TOKEN, a token that can read the repositories the build
 # downloads (srv-core, contract-proto, web-ui, web-sdk). The workflow's own token cannot.
@@ -25,15 +30,6 @@ on:
   release:
     types:
       - published
-  # Warms the caches; publishes nothing.
-  push:
-    branches:
-      - main
-    paths:
-      - service/Cargo.lock
-      - federation/pnpm-lock.yaml
-      - Dockerfile
-      - .github/workflows/release-build.yaml
   workflow_dispatch:
 
 # The only value that differs between services: the name the image is published under.
@@ -46,7 +42,7 @@ concurrency:
 
 jobs:
   build:
-    name: ${{ github.event_name == 'release' && 'Build and publish' || 'Warm the caches' }}
+    name: Build and publish
     runs-on: ubuntu-latest
 
     permissions:
@@ -54,22 +50,34 @@ jobs:
       packages: write
 
     env:
-      PUBLISH: ${{ github.event_name == 'release' }}
-      BASE_IMAGE_TAG: ${{ vars.BASE_IMAGE_TAG || '0.1.0' }}
+      BASE_IMAGE_TAG: ${{ vars.BASE_IMAGE_TAG || '0.1.1' }}
 
     steps:
+      - name: Check that this is a version tag
+        run: |
+          if [ "$GITHUB_REF_TYPE" != tag ] || ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-.+)?$ ]]; then
+            echo "::error::Run this on a version tag such as v1.2.3, not on ${GITHUB_REF_NAME}."
+            exit 1
+          fi
+
       - name: Checkout the code
         uses: actions/checkout@v7
 
       # A registry name is lower case; the owner's name may not be.
       - name: Name the images
         id: image
+        env:
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           owner="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          prerelease=false
+          case "$GITHUB_REF_NAME" in *-*) prerelease=true ;; esac
+          if [ "$RELEASE_PRERELEASE" = true ]; then prerelease=true; fi
           {
             echo "name=${owner}/${IMAGE_NAME}"
             echo "builder=${owner}/baseimg-builder:${BASE_IMAGE_TAG}"
             echo "runtime=${owner}/baseimg-runtime:${BASE_IMAGE_TAG}"
+            echo "prerelease=${prerelease}"
           } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4
@@ -87,39 +95,12 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ steps.image.outputs.name }}
-          flavor: latest=${{ github.event.release.prerelease && 'false' || 'auto' }}
+          flavor: latest=${{ steps.image.outputs.prerelease == 'true' && 'false' || 'auto' }}
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ !github.event.release.prerelease }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ steps.image.outputs.prerelease != 'true' }}
 
-      # Keyed by the lockfiles. On a miss, the newest older cache is restored and a new one saved, so
-      # only what changed is downloaded and compiled.
-      - name: Restore the build caches
-        id: cache
-        uses: actions/cache@v6
-        with:
-          path: .buildkit-cache
-          key: buildkit-${{ hashFiles('service/Cargo.lock', 'federation/pnpm-lock.yaml', 'Dockerfile') }}
-          restore-keys: buildkit-
-
-      # Puts the restored directories into the BuildKit cache mounts of the same ids the Dockerfile
-      # uses, and after the build takes them out again for the cache to save. On an exact hit nothing
-      # is saved, so taking them out is skipped. .buildkit-cache is outside Dockerfile.dockerignore's
-      # allow list, so it never reaches the build context.
-      - name: Inject the caches into the builder
-        uses: reproducible-containers/buildkit-cache-dance@v3
-        with:
-          skip-extraction: ${{ steps.cache.outputs.cache-hit }}
-          cache-map: |
-            {
-              ".buildkit-cache/cargo-registry": { "target": "/usr/local/cargo/registry", "id": "cargo-registry" },
-              ".buildkit-cache/cargo-git": { "target": "/usr/local/cargo/git", "id": "cargo-git" },
-              ".buildkit-cache/sccache": { "target": "/sccache", "id": "sccache" },
-              ".buildkit-cache/corepack": { "target": "/opt/corepack", "id": "corepack" },
-              ".buildkit-cache/pnpm-store": { "target": "/pnpm/store", "id": "pnpm-store" }
-            }
-
-      - name: Build${{ github.event_name == 'release' && ' and push' || '' }}
+      - name: Build and push
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -130,8 +111,8 @@ jobs:
             BUILDER_IMAGE=${{ steps.image.outputs.builder }}
             RUNTIME_IMAGE=${{ steps.image.outputs.runtime }}
           secrets: GIT_AUTH_TOKEN=${{ secrets.REPO_READ_TOKEN }}
-          push: ${{ env.PUBLISH == 'true' }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=image
-          cache-to: type=gha,scope=image,mode=max
+          cache-from: type=registry,ref=${{ steps.image.outputs.name }}:buildcache
+          cache-to: type=registry,ref=${{ steps.image.outputs.name }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true

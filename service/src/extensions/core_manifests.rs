@@ -1,8 +1,8 @@
 //! The manifests of the core extensions.
 //!
-//! Each extension's own project holds its `manifest.yaml` and serves it; `sync`
-//! fetches it from the configured address. IAM's is also compiled in, so it exists
-//! without a fetch.
+//! Each extension's own project holds its `manifest.yaml` and its backend serves it
+//! at `/manifest.yaml`; `sync` fetches it from the configured address. IAM's is also
+//! compiled in, so it exists without a fetch.
 
 use loco_rs::{Error, Result};
 use serde_yaml_ng::Value;
@@ -13,9 +13,10 @@ use super::{
 };
 
 const COMMUNITY: [&str; 1] = [
-    // IAM's own, from the frontend in this repository. Its permissions must
-    // exist even while that app is not running.
-    include_str!("../../../federation/manifest.yaml"),
+    // IAM's own, from the root of this repository, which is also what
+    // `http::manifest` serves. Its permissions must exist even before the first
+    // fetch.
+    include_str!("../../../manifest.yaml"),
 ];
 
 /// The fields of `frontend` that point at an app.

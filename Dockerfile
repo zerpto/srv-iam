@@ -51,9 +51,9 @@ ARG PRODUCTION
 ARG BUILD_SHA
 
 COPY service/ /src/${SERVICE}/service/
-# The extension manifest, which a service may compile into its binary (include_str! of
-# ../federation/manifest.yaml); the others ignore it.
-COPY federation/manifest.yaml /src/${SERVICE}/federation/
+# The extension manifest, compiled into the binary (include_str! of ../../../manifest.yaml in
+# service/src/http/manifest.rs), which serves it at /manifest.yaml.
+COPY manifest.yaml /src/${SERVICE}/
 WORKDIR /src/${SERVICE}/service
 
 # The profile, CARGO_TARGET_DIR and sccache come from the base; zerpto-cargo-build reads PRODUCTION.
@@ -98,7 +98,7 @@ RUN --mount=type=cache,id=corepack,target=/opt/corepack \
     && out="/out/${SERVICE}/federation" \
     && cp -a public "${out}/" \
     && cp -a .next/static "${out}/.next/" \
-    && cp extension.json manifest.yaml "${out}/" \
+    && cp extension.json "${out}/" \
     && rm -rf "${out}/.next/cache" \
     && ln -s /data/cache "${out}/.next/cache" \
     && find /out -name '*.map' -delete

@@ -38,7 +38,7 @@ Settings are in [`.env.example`](.env.example): `EXTENSION_URL` and `WEB_APP_URL
 
 `iam` is a core extension, so nothing is registered. This app serves the extension's manifest,
 [`manifest.yaml`](manifest.yaml), at `/manifest.yaml`. IAM fetches it from `IAM_MANIFEST_URL`
-(default `http://localhost:3001/manifest.yaml` in development) when it starts, retrying until this
+(default `http://localhost:4001/manifest.yaml` in development) when it starts, retrying until this
 app answers, and `web.app` then shows these screens under `/settings` in place of its built-in ones
 (`web.app/src/components/extensions/core-settings-gate.tsx`). Restart IAM after a change to the
 manifest. With the variable empty, IAM uses the copy compiled into it, which has the permissions and

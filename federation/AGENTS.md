@@ -6,7 +6,7 @@ range in `package.json`; `node_modules/@zerpto/ui/README.md` is the copy for the
 
 ## Rules
 
-- Stack: Next.js 16 (App Router) serves the manifest and the remote's files; Rsbuild with Module Federation 2.0
+- Stack: Next.js 16 (App Router) serves the remote's files; Rsbuild with Module Federation 2.0
   builds `remote/`. React, TypeScript, Tailwind CSS, Headless UI, Heroicons, `@zerpto/ui`,
   `@zerpto/sdk`, TanStack Query, react-hook-form, zod and use-intl. pnpm only.
 - This Next.js version differs from what you may remember: read `node_modules/next/dist/docs/`
@@ -15,8 +15,8 @@ range in `package.json`; `node_modules/@zerpto/ui/README.md` is the copy for the
 - API calls go through the SDK clients in `remote/lib/api/sdk.ts`, which use the host's `apiFetch`.
   Never set `Authorization`, and never call `/v1/auth/*` except `GET /v1/auth/me`.
 - Permissions only hide controls; the service enforces access.
-- `manifest.yaml` is the only copy of IAM's manifest: a new IAM permission or menu entry goes
-  here. The service compiles it in too, so only the app fields may be `${name}` placeholders, and
+- `../manifest.yaml` is the only copy of IAM's manifest: a new IAM permission or menu entry goes
+  here. The service compiles it in too, so `remote` is its only `${name}` placeholder, filled by the backend, and
   it must pass `../service/src/extensions/manifest_check.rs`.
 - Hosted code adds no global CSS. `public/mf/` is generated; never edit or commit it.
 - All UI text in English and Bahasa Indonesia (`remote/messages/`).

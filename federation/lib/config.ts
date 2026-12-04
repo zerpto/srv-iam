@@ -11,7 +11,6 @@ export function publicUrl() {
 export function urls() {
   const base = publicUrl();
   return {
-    manifest: `${base}/manifest.yaml`,
     remote: `${base}/mf/mf-manifest.json`,
   };
 }
