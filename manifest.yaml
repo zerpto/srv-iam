@@ -1,13 +1,19 @@
-# The manifest of the iam extension, the only copy. app/manifest.yaml/route.ts serves it at
-# /manifest.yaml after filling the placeholders of `frontend` (remote, expose and shared), and IAM
-# fetches it from there. The service also compiles this file in, without those three and `mode`, so
-# its permissions exist while this app is not running: keep every other value written out here.
+# The manifest of the iam extension, the only copy.
+# Served by the backend at GET /manifest.yaml (service/src/http/manifest.rs, which compiles this file
+# in). Only `remote` is filled, when the request is served: with EXTENSION_URL plus
+# /mf/mf-manifest.json. Everything else is written out here. `version` is set by scripts/version.py
+# with the rest of the repository's version, and `expose` and `shared` follow SHARED_DEPENDENCIES in
+# @zerpto/ui (web.ui/src/federation.js).
+# Shape and checks: srv.iam/service/src/extensions/manifest.rs and manifest_check.rs.
+# IAM fetches it from its IAM_MANIFEST_URL. The service also compiles it in without `remote`,
+# `expose`, `shared` and `mode`, so its permissions exist before any fetch: keep every other value
+# written out here.
 # `menu` holds the sidebar's top-level entries (no group or permission: every signed-in user sees
-# them). The groups of both menus are the core's own and live in ../service/src/models/menu.rs.
+# them). The groups of both menus are the core's own and live in service/src/models/menu.rs.
 key: iam
 name: Identity and access
 description: Users, companies, roles, permissions and extensions.
-version: 0.1.1
+version: "0.1.1"
 core_api: "^1"
 requires:
   services: []
@@ -31,8 +37,8 @@ backend:
 frontend:
   mode: module-federation
   remote: ${remote}
-  expose: ${expose}
-  shared: ${shared}
+  expose: ./Routes
+  shared: {"react": "^19.2.0", "react/jsx-runtime": "^19.2.0", "react/jsx-dev-runtime": "^19.2.0", "react-dom": "^19.2.0", "react-dom/client": "^19.2.0", "@headlessui/react": "^2.2.0", "@zerpto/ui": "^0.1.0"}
   # menu:
   #   - key: dashboard
   #     order: 10

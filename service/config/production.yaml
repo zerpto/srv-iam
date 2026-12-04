@@ -147,7 +147,7 @@ settings:
   extensions:
     platform_key: "<%= get_env(name="PLATFORM_API_KEY", default="") %>"
     allowed_hosts: "<%= get_env(name="EXTENSION_ALLOWED_HOSTS", default="") %>"
-    # Where each core extension serves its federation/manifest.yaml. Stored as
+    # Where each core extension serves its manifest.yaml (its backend). Stored as
     # its manifest_url. Required.
     core_manifest_urls:
       iam: "<%= get_env(name="IAM_MANIFEST_URL") %>"

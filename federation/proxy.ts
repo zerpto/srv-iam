@@ -18,5 +18,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/manifest.yaml", "/mf/:path*"],
+  matcher: ["/mf/:path*"],
 };

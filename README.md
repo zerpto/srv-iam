@@ -50,19 +50,19 @@ can read all four. It is passed as a build secret and is not stored in the image
 
 ### Setting the version
 
-The repository has one version, in `federation/manifest.yaml`, `federation/package.json`, `service/Cargo.toml`,
+The repository has one version, in `manifest.yaml`, `federation/package.json`, `service/Cargo.toml`,
 `service/migration/Cargo.toml` and `service/Cargo.lock`. `python3 scripts/version.py set 0.2.0` writes all of them and
 `python3 scripts/version.py check` fails if they differ.
 
 On GitHub, run the workflow [Set Version](.github/workflows/version.yaml) with the new version: it opens a pull
 request on `main` from `release/v<version>`. Merging it makes [Tag Version](.github/workflows/tag.yaml) push the tag
-`v<version>`. The tag builds no image; publish the release (below) for that. The repository setting "Allow GitHub
+`v<version>`. It also creates the GitHub release (generated notes; a version such as `0.2.0-rc.1` is marked as a pre-release) and starts [release-build.yaml](.github/workflows/release-build.yaml), which builds and publishes the image. The repository setting "Allow GitHub
 Actions to create and approve pull requests" must be on, and CI does not start on that pull request by itself (close
 and reopen it).
 
 ### Released images
 
-Publishing a GitHub release builds the optimised image (`PRODUCTION=true`) for amd64 and publishes it to the GitHub
+Merging the Set Version pull request (above), or publishing a GitHub release by hand, builds the optimised image (`PRODUCTION=true`) for amd64 and publishes it to the GitHub
 registry as `ghcr.io/<owner>/iam`, tagged with the version, its `major.minor` and `latest` (a
 pre-release gets only the version; see
 [release-build.yaml](.github/workflows/release-build.yaml)). The release's tag must be a version,
@@ -75,8 +75,8 @@ gh release create v0.1.0 --target main --generate-notes
 The repository needs the secret `REPO_READ_TOKEN`: a GitHub token that can read the four
 repositories above. It also needs read access to the
 packages `baseimg-builder` and `baseimg-runtime` (published by `infra.container`), and can pin their version with
-the repository variable `BASE_IMAGE_TAG` (default `0.1.0`). A push to `main` that changes a lockfile or the Dockerfile
-runs the same build without publishing, to warm the caches releases start from.
+the repository variable `BASE_IMAGE_TAG` (default `0.1.1`). The image layers are cached in the registry
+(`ghcr.io/<owner>/iam:buildcache`), so no run has to warm a cache first.
 
 ### Run
 
@@ -104,7 +104,7 @@ The env file must set:
 | `IAM_MANIFEST_URL`, `REFERENCE_DATA_MANIFEST_URL`, `RELAY_MANIFEST_URL` | Where each core extension serves its manifest |
 | `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Uploaded files |
 
-Also set `EXTENSION_URL` to the frontend's public address; `IAM_MANIFEST_URL` is that address plus
-`/manifest.yaml`.
+Also set `EXTENSION_URL` to the frontend's public address (the manifest's `remote`). `IAM_MANIFEST_URL` is the backend's address
+plus `/manifest.yaml`.
 
 Any command other than `serve` runs as given, for example `iam scheduler`.

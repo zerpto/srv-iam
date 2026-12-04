@@ -1,9 +1,10 @@
 name: Set Version
 
 # Run by hand (Actions > Set Version > Run workflow) with the new version, such as 0.2.0 or 0.2.0-rc.1.
-# It writes the version everywhere with scripts/version.py (federation/manifest.yaml, the service's
+# It writes the version everywhere with scripts/version.py (manifest.yaml, the service's
 # Cargo.toml and Cargo.lock, the migration crate, federation/package.json) and opens a pull request
-# on the default branch. Merging that pull request makes tag.yaml push the tag v<version>.
+# on the default branch. Merging that pull request makes tag.yaml push the tag v<version>, create the
+# GitHub release and build the image.
 #
 # Needs the repository setting "Allow GitHub Actions to create and approve pull requests"
 # (Settings > Actions > General). A pull request opened with the workflow's own token does not
@@ -74,4 +75,4 @@ jobs:
             --base "$BASE" \
             --head "$branch" \
             --title "chore: bump version to ${VERSION}" \
-            --body "Sets the version to \`${VERSION}\` with \`scripts/version.py\`. Merging this pull request pushes the tag \`v${VERSION}\`."
+            --body "Sets the version to \`${VERSION}\` with \`scripts/version.py\`. Merging this pull request pushes the tag \`v${VERSION}\`, creates its release and builds the image."

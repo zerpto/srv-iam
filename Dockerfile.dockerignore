@@ -5,6 +5,9 @@
 # contract.proto, web.ui and web.sdk are downloaded from GitHub during the build, so they are not listed.
 **
 
+# The extension manifest, compiled into the backend
+!manifest.yaml
+
 # Backend
 !service/Cargo.toml
 !service/Cargo.lock
@@ -18,7 +21,6 @@
 !federation/pnpm-lock.yaml
 !federation/pnpm-workspace.yaml
 !federation/extension.json
-!federation/manifest.yaml
 !federation/next.config.ts
 !federation/proxy.ts
 !federation/rsbuild.config.ts

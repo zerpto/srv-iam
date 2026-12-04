@@ -141,12 +141,12 @@ settings:
   extensions:
     platform_key: "<%= get_env(name="PLATFORM_API_KEY", default="dev-only-platform-key") %>"
     allowed_hosts: "<%= get_env(name="EXTENSION_ALLOWED_HOSTS", default="localhost,127.0.0.1") %>"
-    # Where each core extension serves its federation/manifest.yaml. Stored as
+    # Where each core extension serves its manifest.yaml (its backend). Stored as
     # its manifest_url. Empty: not fetched.
     core_manifest_urls:
-      iam: "<%= get_env(name="IAM_MANIFEST_URL", default="http://localhost:3001/manifest.yaml") %>"
-      reference-data: "<%= get_env(name="REFERENCE_DATA_MANIFEST_URL", default="http://localhost:3002/manifest.yaml") %>"
-      relay: "<%= get_env(name="RELAY_MANIFEST_URL", default="http://localhost:3003/manifest.yaml") %>"
+      iam: "<%= get_env(name="IAM_MANIFEST_URL", default="http://localhost:4001/manifest.yaml") %>"
+      reference-data: "<%= get_env(name="REFERENCE_DATA_MANIFEST_URL", default="http://localhost:4002/manifest.yaml") %>"
+      relay: "<%= get_env(name="RELAY_MANIFEST_URL", default="http://localhost:4003/manifest.yaml") %>"
       # Optional: empty leaves billing out.
       billing: "<%= get_env(name="BILLING_MANIFEST_URL", default="") %>"
   # Phone verification codes (sent through the relay service).

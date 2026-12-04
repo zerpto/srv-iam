@@ -53,7 +53,7 @@ README "Extending (enterprise)" shows how they are used.
 - Permission keys are `{tenant}.{extension}.{resource}.{action}` and come only
   from extension manifests, which write them as `{resource}.{action}`
   (`models::permissions::Catalogue`). A new IAM permission goes in
-  `../federation/manifest.yaml`; Rust names it only where it checks it.
+  `../manifest.yaml`; Rust names it only where it checks it.
 - Only the `zerpto` tenant (`models::tenants::PLATFORM_KEY`) publishes and
   reviews extensions and owns the core ones. The platform key reviews too.
 - Another service's manifest is never copied here: it lives in that project's
@@ -61,7 +61,7 @@ README "Extending (enterprise)" shows how they are used.
 - The configured address (`settings.extensions.core_manifest_urls`) is the core
   extension's `manifest_url`. A new core extension needs its entry in the three
   `config/*.yaml` and in `.env.example`.
-- IAM's manifest is compiled in from `../federation/manifest.yaml`, without its
+- IAM's manifest is compiled in from `../manifest.yaml`, without its
   app. Its `frontend.menu` holds the top-level menu entries, never Rust; only the
   groups of both menus are in `models/menu.rs`.
 - Hold the lock `models::extensions::lock` in any transaction that changes the
@@ -284,9 +284,10 @@ re-implement them per service.
   or jobs run twice.
 
 ### Release build
-- `../.github/workflows/release-build.yaml` builds the Docker image when a
-  GitHub release is published (tag `v1.2.3`), for amd64 and arm64, and publishes
-  it to `ghcr.io/<owner>/iam`. It needs the repository secret `REPO_READ_TOKEN`.
+- Merging the Set Version pull request runs `../.github/workflows/tag.yaml`: it pushes the tag `v1.2.3`, creates
+  the GitHub release and starts `../.github/workflows/release-build.yaml`, which builds the Docker image (amd64)
+  and publishes it to `ghcr.io/<owner>/iam`. Publishing a release by hand also builds it. It needs the repository
+  secret `REPO_READ_TOKEN`.
 
 ### Queue jobs (Redis)
 - Workers go in `src/workers/`, are registered in `App::connect_workers`, and

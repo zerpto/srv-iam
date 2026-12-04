@@ -76,11 +76,11 @@ before keys got one derived from their name. Permission keys saved in roles and 
 parts have no effect and must be assigned again, and an extension registered earlier must be refreshed and approved
 again.
 
-Each core extension keeps its `manifest.yaml` in its own project's `federation/`, which serves it. IAM fetches the
+Each core extension keeps its `manifest.yaml` at the root of its own project, and its backend serves it at `/manifest.yaml`. IAM fetches the
 configured addresses when it starts, in the background and with retries, installs what it gets without review, and keeps
 the stored version while an address does not answer. Restart IAM after a manifest changes.
 
-- `iam`: [`../federation/manifest.yaml`](../federation/manifest.yaml). It is also compiled in, without its app, so its
+- `iam`: [`../manifest.yaml`](../manifest.yaml). It is also compiled in, without its app, so its
   permissions exist before the first fetch. Without `IAM_MANIFEST_URL` that copy is installed, and the web app shows its
   built-in settings pages.
 - `reference-data`: listed only once it has been fetched.

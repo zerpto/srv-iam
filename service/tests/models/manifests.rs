@@ -160,12 +160,10 @@ fn only_https_or_allowed_hosts_are_fetched() {
     }
 }
 
-/// `federation/manifest.yaml` as its app serves it.
+/// `manifest.yaml` as the service serves it at `/manifest.yaml`.
 fn served_iam() -> String {
-    include_str!("../../../federation/manifest.yaml")
+    include_str!("../../../manifest.yaml")
         .replace("${remote}", "http://localhost:3001/mf/mf-manifest.json")
-        .replace("${expose}", "./Routes")
-        .replace("${shared}", r#"{"react":"^19.2.0"}"#)
 }
 
 #[test]
