@@ -6,7 +6,7 @@
     python3 scripts/version.py check            fail unless every file has the same one
     python3 scripts/version.py check 0.2.0      fail unless every file has this one
 
-manifest.yaml is the source; the other files follow it.
+federation/manifest.yaml is the source; the other files follow it.
 """
 
 import re
@@ -17,10 +17,11 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # Each place the version is written: a file and a pattern whose second group is the version.
 PLACES = [
-    ("manifest.yaml", r"^(version: )(\S+)$"),
-    ("service/Cargo.toml", r'^(\[workspace\.package\]\nversion = ")([^"]+)'),
+    ("federation/manifest.yaml", r"^(version: )(\S+)$"),
+    ("service/Cargo.toml", r'^(\[package\]\nname = "zerpto-iam"\nversion = ")([^"]+)'),
+    ("service/migration/Cargo.toml", r'^(\[package\]\nname = "zerpto-iam-migration"\nversion = ")([^"]+)'),
     # The lockfile records the version of the repository's own crates; `--locked` builds need it.
-    ("service/Cargo.lock", r'^(name = "zerpto_iam"\nversion = ")([^"]+)'),
+    ("service/Cargo.lock", r'^(name = "zerpto-iam"\nversion = ")([^"]+)'),
     ("service/Cargo.lock", r'^(name = "zerpto-iam-migration"\nversion = ")([^"]+)'),
     ("federation/package.json", r'^(  "version": ")([^"]+)'),
 ]

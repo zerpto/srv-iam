@@ -1,0 +1,77 @@
+name: Set Version
+
+# Run by hand (Actions > Set Version > Run workflow) with the new version, such as 0.2.0 or 0.2.0-rc.1.
+# It writes the version everywhere with scripts/version.py (federation/manifest.yaml, the service's
+# Cargo.toml and Cargo.lock, the migration crate, federation/package.json) and opens a pull request
+# on the default branch. Merging that pull request makes tag.yaml push the tag v<version>.
+#
+# Needs the repository setting "Allow GitHub Actions to create and approve pull requests"
+# (Settings > Actions > General). A pull request opened with the workflow's own token does not
+# start CI: close and reopen it to run the checks.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The new version, such as 0.2.0 or 0.2.0-rc.1 (no leading v)
+        required: true
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Open the version pull request
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+      pull-requests: write
+
+    env:
+      # Through the environment, never spliced into a script.
+      VERSION: ${{ inputs.version }}
+      BASE: ${{ github.event.repository.default_branch }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Checkout the code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      # The script refuses anything that is not a version.
+      - name: Write the version
+        run: python3 scripts/version.py set "$VERSION"
+
+      - name: Check that nothing is in the way
+        run: |
+          if git diff --quiet; then
+            echo "::error::The version is already ${VERSION}; nothing to change."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null; then
+            echo "::error::The tag v${VERSION} already exists."
+            exit 1
+          fi
+          if git ls-remote --exit-code --heads origin "refs/heads/release/v${VERSION}" >/dev/null; then
+            echo "::error::The branch release/v${VERSION} already exists. Delete it or merge its pull request."
+            exit 1
+          fi
+
+      - name: Open the pull request
+        run: |
+          branch="release/v${VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$branch"
+          git add -A
+          git commit --message "chore: bump version to ${VERSION}"
+          git push origin "$branch"
+          gh pr create \
+            --base "$BASE" \
+            --head "$branch" \
+            --title "chore: bump version to ${VERSION}" \
+            --body "Sets the version to \`${VERSION}\` with \`scripts/version.py\`. Merging this pull request pushes the tag \`v${VERSION}\`."

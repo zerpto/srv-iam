@@ -48,6 +48,18 @@ match.
 For private repositories, `GIT_AUTH_TOKEN` is an environment variable holding a GitHub token that
 can read all four. It is passed as a build secret and is not stored in the image.
 
+### Setting the version
+
+The repository has one version, in `federation/manifest.yaml`, `federation/package.json`, `service/Cargo.toml`,
+`service/migration/Cargo.toml` and `service/Cargo.lock`. `python3 scripts/version.py set 0.2.0` writes all of them and
+`python3 scripts/version.py check` fails if they differ.
+
+On GitHub, run the workflow [Set Version](.github/workflows/version.yaml) with the new version: it opens a pull
+request on `main` from `release/v<version>`. Merging it makes [Tag Version](.github/workflows/tag.yaml) push the tag
+`v<version>`. The tag builds no image; publish the release (below) for that. The repository setting "Allow GitHub
+Actions to create and approve pull requests" must be on, and CI does not start on that pull request by itself (close
+and reopen it).
+
 ### Released images
 
 Publishing a GitHub release builds the optimised image (`PRODUCTION=true`) for amd64 and publishes it to the GitHub

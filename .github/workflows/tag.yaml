@@ -1,0 +1,58 @@
+name: Tag Version
+
+# Merging the pull request that Set Version opened (its branch is release/v<version>) pushes the tag
+# v<version> on the merge commit. Only the tag: publish the release on GitHub to build the image
+# (release-build.yaml). A pull request closed without merging, or from any other branch, does nothing.
+
+on:
+  pull_request:
+    types:
+      - closed
+    branches:
+      - main
+
+jobs:
+  tag:
+    name: Push the tag
+    # A fork's branch can be named release/v..., so the head must be this repository.
+    if: >-
+      github.event.pull_request.merged == true
+      && startsWith(github.event.pull_request.head.ref, 'release/v')
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout the merge commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      # The tag comes from the files, and they must agree with the branch the pull request came from.
+      - name: Read the version
+        id: version
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          version="$(python3 scripts/version.py)"
+          python3 scripts/version.py check "$version"
+          if [ "release/v${version}" != "$HEAD_REF" ]; then
+            echo "::error::The files say ${version}, but the branch is ${HEAD_REF}."
+            exit 1
+          fi
+          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Push the tag
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::The tag ${TAG} already exists."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag --annotate "$TAG" --message "$TAG"
+          git push origin "refs/tags/${TAG}"
