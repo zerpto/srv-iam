@@ -56,13 +56,13 @@ The repository has one version, in `manifest.yaml`, `federation/package.json`, `
 
 On GitHub, run the workflow [Set Version](.github/workflows/version.yaml) with the new version: it opens a pull
 request on `main` from `release/v<version>`. Merging it makes [Tag Version](.github/workflows/tag.yaml) push the tag
-`v<version>`. It also creates the GitHub release (generated notes; a version such as `0.2.0-rc.1` is marked as a pre-release) and starts [release-build.yaml](.github/workflows/release-build.yaml), which builds and publishes the image. The repository setting "Allow GitHub
+`v<version>`. It also creates a draft GitHub release (generated notes; a version such as `0.2.0-rc.1` is marked as a pre-release). Publishing the draft starts [release-build.yaml](.github/workflows/release-build.yaml), which builds and publishes the image. The repository setting "Allow GitHub
 Actions to create and approve pull requests" must be on, and CI does not start on that pull request by itself (close
 and reopen it).
 
 ### Released images
 
-Merging the Set Version pull request (above), or publishing a GitHub release by hand, builds the optimised image (`PRODUCTION=true`) for amd64 and publishes it to the GitHub
+Merging the Set Version pull request (above) and publishing the draft release it leaves, builds the optimised image (`PRODUCTION=true`) for amd64 and publishes it to the GitHub
 registry as `ghcr.io/<owner>/iam`, tagged with the version, its `major.minor` and `latest` (a
 pre-release gets only the version; see
 [release-build.yaml](.github/workflows/release-build.yaml)). The release's tag must be a version,
