@@ -129,7 +129,10 @@ async fn events_of(
         .map(|row| row.payload)
         .filter(|payload| payload["tenant_id"] == tenant_id.to_string())
         .map(|payload| {
-            let key = payload["data"]["extension_key"].as_str().unwrap().to_string();
+            let key = payload["data"]["extension_key"]
+                .as_str()
+                .unwrap()
+                .to_string();
             (key, payload)
         })
         .collect()
