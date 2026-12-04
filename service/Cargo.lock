@@ -6768,7 +6768,7 @@ dependencies = [
 
 [[package]]
 name = "zerpto-iam"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "axum",
@@ -6801,7 +6801,7 @@ dependencies = [
 
 [[package]]
 name = "zerpto-iam-migration"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "loco-rs",
  "sea-orm-migration",
