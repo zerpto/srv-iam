@@ -6767,28 +6767,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "zerpto-iam-migration"
-version = "0.1.0"
-dependencies = [
- "loco-rs",
- "sea-orm-migration",
- "zerpto-core",
-]
-
-[[package]]
-name = "zerpto-proto"
-version = "0.5.0"
-source = "git+https://github.com/zerpto/contract-proto?tag=v0.1.0#4375f8a693d5c19b44ab8805eafd51263f26e752"
-dependencies = [
- "prost",
- "prost-types",
- "tonic",
- "tonic-prost",
- "tonic-prost-build",
-]
-
-[[package]]
-name = "zerpto_iam"
+name = "zerpto-iam"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -6818,6 +6797,27 @@ dependencies = [
  "zerpto-core",
  "zerpto-iam-migration",
  "zerpto-proto",
+]
+
+[[package]]
+name = "zerpto-iam-migration"
+version = "0.1.0"
+dependencies = [
+ "loco-rs",
+ "sea-orm-migration",
+ "zerpto-core",
+]
+
+[[package]]
+name = "zerpto-proto"
+version = "0.5.0"
+source = "git+https://github.com/zerpto/contract-proto?tag=v0.1.0#4375f8a693d5c19b44ab8805eafd51263f26e752"
+dependencies = [
+ "prost",
+ "prost-types",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
 ]
 
 [[package]]

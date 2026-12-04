@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use axum::http::{StatusCode, Uri};
 use loco_rs::{controller::views::pagination::PagerMeta, prelude::*};
 use serde::Deserialize;
@@ -20,8 +22,6 @@ use crate::{
     },
     http::{
         auth_session::AuthSession,
-        // TODO: restore `PlatformOperator` with the `X-Platform-Key` check.
-        // platform_key::{PlatformOperator, Viewer},
         platform_key::Viewer,
         v1::{
             requests::extensions::{RegisterExtensionRequest, RejectExtensionRequest},
@@ -31,11 +31,14 @@ use crate::{
     models::{
         extensions::{self, ExtensionError},
         tenant_extensions,
+        tenants::{self, PLATFORM_KEY},
     },
     settings::Settings,
 };
 
-const MANAGE: [&str; 1] = ["iam.extensions.manage"];
+const MANAGE: [&str; 1] = ["zerpto.iam.extensions.manage"];
+const PUBLISH: [&str; 1] = ["zerpto.iam.extensions.publish"];
+const REVIEW: [&str; 1] = ["zerpto.iam.extensions.review"];
 
 fn manifest_problem(err: &ManifestError) -> Problem {
     match err {
@@ -46,6 +49,12 @@ fn manifest_problem(err: &ManifestError) -> Problem {
             Problem::unprocessable("core_api_unsupported", message.clone())
         }
         ManifestError::KeyCollision(message) => Problem::conflict("key_collision", message.clone()),
+        ManifestError::UndeclaredDependency(message) => {
+            Problem::unprocessable("undeclared_dependency", message.clone())
+        }
+        ManifestError::UnknownPermission(message) => {
+            Problem::unprocessable("unknown_permission", message.clone())
+        }
     }
 }
 
@@ -84,12 +93,24 @@ fn extension_problem(err: &ExtensionError) -> Problem {
             "extension_required",
             format!("`{key}` depends on this extension. Disable it first."),
         ),
-        // Reached when a waiting manifest is approved, where the contract
-        // answers every refusal with a conflict.
+        ExtensionError::Manifest(err) => manifest_problem(err),
+        ExtensionError::NotApproved => Problem::conflict(
+            "extension_not_approved",
+            "This extension must be approved first.",
+        ),
+    }
+}
+
+/// Approving answers every refusal with a conflict.
+fn approval_problem(err: &ExtensionError) -> Problem {
+    match err {
         ExtensionError::Manifest(ManifestError::CoreApiUnsupported(message)) => {
             Problem::conflict("core_api_unsupported", message.clone())
         }
-        ExtensionError::Manifest(err) => manifest_problem(err),
+        ExtensionError::Manifest(ManifestError::UnknownPermission(message)) => {
+            Problem::conflict("unknown_permission", message.clone())
+        }
+        err => extension_problem(err),
     }
 }
 
@@ -125,12 +146,76 @@ async fn find(ctx: &AppContext, id: &str) -> Result<extensions::Model, Problem> 
         .ok_or_else(|| extension_problem(&ExtensionError::NotFound))
 }
 
-fn operator_view(status: StatusCode, row: &extensions::Model) -> ApiResult {
-    Ok(json(
-        status,
-        Extension::for_operator(row)?,
-        EmptyMeta::default(),
-    ))
+/// `rows` as one reader sees them: `None` is the platform operator, otherwise a
+/// user of the tenant given, if they have one, with what it enabled.
+async fn present(
+    ctx: &AppContext,
+    rows: &[extensions::Model],
+    reader: Option<(Option<Uuid>, &HashSet<Uuid>)>,
+) -> Result<Vec<Extension>, Problem> {
+    let ids = rows.iter().map(|row| row.owner_tenant_id).collect();
+    let owners = tenants::Model::by_ids(&ctx.db, ids).await?;
+    rows.iter()
+        .map(|row| {
+            let owner = owners
+                .get(&row.owner_tenant_id)
+                .ok_or_else(|| Problem::from(Error::string("an extension has no owner")))?;
+            let (enabled, private) = match reader {
+                None => (None, true),
+                Some((tenant_id, enabled)) => (
+                    Some(row.is_approved() && (row.core || enabled.contains(&row.id))),
+                    tenant_id == Some(row.owner_tenant_id),
+                ),
+            };
+            Ok(Extension::new(row, owner, enabled, private)?)
+        })
+        .collect()
+}
+
+/// One extension, as `reader` sees it, with `meta`.
+async fn answer<M: serde::Serialize + ts_rs::TS>(
+    ctx: &AppContext,
+    status: StatusCode,
+    row: extensions::Model,
+    reader: Option<(Option<Uuid>, &HashSet<Uuid>)>,
+    meta: M,
+) -> ApiResult {
+    let data = present(ctx, std::slice::from_ref(&row), reader)
+        .await?
+        .pop()
+        .ok_or_else(|| Problem::from(Error::string("the extension was not presented")))?;
+    Ok(json(status, data, meta))
+}
+
+/// The ids of what the tenant enabled; nothing without a tenant.
+async fn enabled_by(ctx: &AppContext, tenant_id: Option<Uuid>) -> Result<HashSet<Uuid>, Problem> {
+    Ok(match tenant_id {
+        Some(tenant_id) => tenant_extensions::Model::enabled_ids(&ctx.db, tenant_id).await?,
+        None => HashSet::new(),
+    })
+}
+
+/// Lets the platform operator or a reviewer through: a user of the platform
+/// tenant with the review permission. Returns the reviewer's tenant, `None` for
+/// the operator.
+async fn review_access(ctx: &AppContext, viewer: Viewer) -> Result<Option<Uuid>, Problem> {
+    let Viewer::User(session) = viewer else {
+        return Ok(None);
+    };
+    session.user(ctx).await?;
+    // The permission alone is not enough: any tenant's owner holds every key.
+    if session.access(ctx).await?.scope.tenant.key != PLATFORM_KEY {
+        return Err(Problem::forbidden(
+            "reviewer_not_allowed",
+            "Your tenant cannot review extensions.",
+        ));
+    }
+    Ok(Some(session.authorize(ctx, &REVIEW).await?.tenant_id()))
+}
+
+/// Whether a user of `tenant_id` may see the extension at all.
+fn is_visible(row: &extensions::Model, tenant_id: Option<Uuid>) -> bool {
+    row.is_approved() || tenant_id == Some(row.owner_tenant_id)
 }
 
 /// The tenant of the session, checked to still be the user's.
@@ -144,8 +229,8 @@ pub struct ListQuery {
     status: Option<String>,
 }
 
-/// `GET /v1/iam/extensions`: everything for the operator, the approved ones
-/// for a signed-in user.
+/// `GET /v1/iam/extensions`: everything for the operator; for a signed-in user
+/// the approved ones and all of their tenant's own.
 ///
 /// # Errors
 ///
@@ -176,38 +261,25 @@ pub async fn list(
         .field("status"));
     }
 
-    let (rows, enabled) = match &viewer {
-        Viewer::Operator => (extensions::Model::list(&ctx.db, status).await?, None),
+    let mut rows = extensions::Model::list(&ctx.db, status).await?;
+    let reader = match &viewer {
+        Viewer::Operator => None,
         Viewer::User(session) => {
-            let enabled = match session_tenant(&ctx, session).await? {
-                Some(tenant_id) => {
-                    tenant_extensions::Model::enabled_ids(&ctx.db, tenant_id).await?
-                }
-                None => std::collections::HashSet::new(),
-            };
-            let rows = if status.is_none_or(|status| status == extensions::APPROVED) {
-                extensions::Model::list(&ctx.db, Some(extensions::APPROVED)).await?
-            } else {
-                Vec::new()
-            };
-            (rows, Some(enabled))
+            let tenant_id = session_tenant(&ctx, session).await?;
+            rows.retain(|row| is_visible(row, tenant_id));
+            Some((tenant_id, enabled_by(&ctx, tenant_id).await?))
         }
     };
 
     let total_items = rows.len() as u64;
     let skip = usize::try_from((pagination.page - 1).saturating_mul(pagination.page_size))
         .unwrap_or(usize::MAX);
-    let page = rows
-        .iter()
-        .skip(skip)
-        .take(usize::try_from(pagination.page_size).unwrap_or(usize::MAX))
-        .map(|row| {
-            enabled.as_ref().map_or_else(
-                || Extension::for_operator(row),
-                |enabled| Extension::for_user(row, row.core || enabled.contains(&row.id)),
-            )
-        })
-        .collect::<ModelResult<Vec<_>>>()?;
+    let take = usize::try_from(pagination.page_size).unwrap_or(usize::MAX);
+    let rows: Vec<_> = rows.into_iter().skip(skip).take(take).collect();
+    let reader = reader
+        .as_ref()
+        .map(|(tenant_id, enabled)| (*tenant_id, enabled));
+    let page = present(&ctx, &rows, reader).await?;
     let meta = PagerMeta {
         page: pagination.page,
         page_size: pagination.page_size,
@@ -223,33 +295,49 @@ pub async fn list(
     ))
 }
 
-/// `POST /v1/iam/extensions`: register an extension from its manifest address.
+/// `POST /v1/iam/extensions`: register an extension from its manifest address,
+/// for the session's tenant.
 ///
 /// # Errors
 ///
-/// Refuses an address whose manifest cannot be fetched or is not accepted by
-/// the registry. Fails too when the extension cannot be saved.
+/// `403` for a tenant that may not publish or a user without the permission, and
+/// a refusal for a manifest that cannot be fetched or is not accepted. Fails too
+/// when the extension cannot be saved.
 #[debug_handler]
 pub async fn register(
     State(ctx): State<AppContext>,
-    // TODO: X-Platform-Key check is off for now; anyone can call this.
-    // _operator: PlatformOperator,
+    session: AuthSession,
     ValidatedJson(req): ValidatedJson<RegisterExtensionRequest>,
 ) -> ApiResult {
+    let user = session.user(&ctx).await?;
+    // At present only the platform's tenant publishes.
+    if session.access(&ctx).await?.scope.tenant.key != PLATFORM_KEY {
+        return Err(Problem::forbidden(
+            "publisher_not_allowed",
+            "Your tenant cannot publish extensions.",
+        ));
+    }
+    let access = session.authorize(&ctx, &PUBLISH).await?;
     let address = req.manifest_url.trim();
     let manifest = fetch_manifest(&ctx, address).await?;
-    let row = extensions::Model::register(&ctx.db, address, &manifest)
+    let publisher = extensions::Publisher {
+        tenant: &access.scope.tenant,
+        user_id: user.id,
+    };
+    let row = extensions::Model::register(&ctx.db, publisher, address, &manifest)
         .await?
         .map_err(|err| extension_problem(&err))?;
-    operator_view(StatusCode::CREATED, &row)
+    let enabled = HashSet::new();
+    let reader = Some((Some(access.tenant_id()), &enabled));
+    answer(&ctx, StatusCode::CREATED, row, reader, EmptyMeta::default()).await
 }
 
 /// `GET /v1/iam/extensions/{id}`
 ///
 /// # Errors
 ///
-/// `404` when there is no such extension, or a signed-in user asks for one that
-/// is not approved. Fails too when it cannot be read.
+/// `404` when there is no such extension, or a signed-in user asks for another
+/// tenant's that is not approved. Fails too when it cannot be read.
 #[debug_handler]
 pub async fn show(
     State(ctx): State<AppContext>,
@@ -257,92 +345,105 @@ pub async fn show(
     Path(id): Path<String>,
 ) -> ApiResult {
     match viewer {
-        Viewer::Operator => operator_view(StatusCode::OK, &find(&ctx, &id).await?),
+        Viewer::Operator => {
+            let row = find(&ctx, &id).await?;
+            answer(&ctx, StatusCode::OK, row, None, EmptyMeta::default()).await
+        }
         Viewer::User(session) => {
             let tenant_id = session_tenant(&ctx, &session).await?;
             let row = find(&ctx, &id).await?;
-            if !row.is_approved() {
+            if !is_visible(&row, tenant_id) {
                 return Err(extension_problem(&ExtensionError::NotFound));
             }
-            let enabled = row.core
-                || match tenant_id {
-                    Some(tenant_id) => tenant_extensions::Model::enabled_ids(&ctx.db, tenant_id)
-                        .await?
-                        .contains(&row.id),
-                    None => false,
-                };
-            Ok(json(
-                StatusCode::OK,
-                Extension::for_user(&row, enabled)?,
-                EmptyMeta::default(),
-            ))
+            let enabled = enabled_by(&ctx, tenant_id).await?;
+            let reader = Some((tenant_id, &enabled));
+            answer(&ctx, StatusCode::OK, row, reader, EmptyMeta::default()).await
         }
     }
 }
 
-/// `POST /v1/iam/extensions/{id}/refresh`: fetch the manifest again.
+/// `POST /v1/iam/extensions/{id}/refresh`: the owner has the manifest fetched
+/// again.
 ///
 /// # Errors
 ///
-/// Refuses an unknown extension, a core one, and a manifest that cannot be
-/// fetched or is not accepted. Fails too when it cannot be saved.
+/// `404` for an extension the user cannot see, `403` for another tenant's or a
+/// user without the permission, and a refusal for a core one or a manifest that
+/// cannot be fetched or is not accepted. Fails too when it cannot be saved.
 #[debug_handler]
 pub async fn refresh(
     State(ctx): State<AppContext>,
-    // TODO: X-Platform-Key check is off for now; anyone can call this.
-    // _operator: PlatformOperator,
+    session: AuthSession,
     Path(id): Path<String>,
 ) -> ApiResult {
+    let user = session.user(&ctx).await?;
+    let tenant_id = session_tenant(&ctx, &session).await?;
     let current = find(&ctx, &id).await?;
+    if !is_visible(&current, tenant_id) {
+        return Err(extension_problem(&ExtensionError::NotFound));
+    }
+    if tenant_id != Some(current.owner_tenant_id) {
+        return Err(Problem::forbidden(
+            "not_extension_owner",
+            "Only the tenant that owns this extension can do this.",
+        ));
+    }
+    session.authorize(&ctx, &PUBLISH).await?;
     let Some(address) = current.manifest_url.as_deref().filter(|_| !current.core) else {
         return Err(extension_problem(&ExtensionError::IsCore));
     };
     let manifest = fetch_manifest(&ctx, address).await?;
-    let row = extensions::Model::refresh(&ctx.db, current.id, &manifest)
+    let row = extensions::Model::refresh(&ctx.db, current.id, user.id, &manifest)
         .await?
         .map_err(|err| extension_problem(&err))?;
-    operator_view(StatusCode::OK, &row)
+    let enabled = enabled_by(&ctx, tenant_id).await?;
+    let reader = Some((tenant_id, &enabled));
+    answer(&ctx, StatusCode::OK, row, reader, EmptyMeta::default()).await
 }
 
-/// `POST /v1/iam/extensions/{id}/approve`
+/// `POST /v1/iam/extensions/{id}/approve`, for a reviewer.
 ///
 /// # Errors
 ///
-/// Refuses an unknown extension and any change the registry does not allow.
+/// `401` without a credential, `403` for a user who may not review, and a
+/// refusal for an unknown extension or any change the registry does not allow.
 /// Fails too when it cannot be saved.
 #[debug_handler]
 pub async fn approve(
     State(ctx): State<AppContext>,
-    // TODO: X-Platform-Key check is off for now; anyone can call this.
-    // _operator: PlatformOperator,
+    viewer: Viewer,
     Path(id): Path<String>,
 ) -> ApiResult {
+    let tenant_id = review_access(&ctx, viewer).await?;
     let current = find(&ctx, &id).await?;
     let row = extensions::Model::approve(&ctx.db, current.id)
         .await?
-        .map_err(|err| extension_problem(&err))?;
-    operator_view(StatusCode::OK, &row)
+        .map_err(|err| approval_problem(&err))?;
+    let enabled = enabled_by(&ctx, tenant_id).await?;
+    let reader = tenant_id.map(|tenant_id| (Some(tenant_id), &enabled));
+    answer(&ctx, StatusCode::OK, row, reader, EmptyMeta::default()).await
 }
 
-/// `POST /v1/iam/extensions/{id}/reject`
+/// `POST /v1/iam/extensions/{id}/reject`, for a reviewer.
 ///
 /// # Errors
 ///
-/// Refuses an unknown extension and any change the registry does not allow.
-/// Fails too when it cannot be saved.
+/// As [`approve`], and `422` without a `reason`.
 #[debug_handler]
 pub async fn reject(
     State(ctx): State<AppContext>,
-    // TODO: X-Platform-Key check is off for now; anyone can call this.
-    // _operator: PlatformOperator,
+    viewer: Viewer,
     Path(id): Path<String>,
     ValidatedJson(req): ValidatedJson<RejectExtensionRequest>,
 ) -> ApiResult {
+    let tenant_id = review_access(&ctx, viewer).await?;
     let current = find(&ctx, &id).await?;
     let row = extensions::Model::reject(&ctx.db, current.id, req.reason.trim())
         .await?
         .map_err(|err| extension_problem(&err))?;
-    operator_view(StatusCode::OK, &row)
+    let enabled = enabled_by(&ctx, tenant_id).await?;
+    let reader = tenant_id.map(|tenant_id| (Some(tenant_id), &enabled));
+    answer(&ctx, StatusCode::OK, row, reader, EmptyMeta::default()).await
 }
 
 /// `POST /v1/iam/extensions/{id}/enable`: switch it on for the company.
@@ -362,11 +463,10 @@ pub async fn enable(
     let (row, also_enabled) = tenant_extensions::Model::enable(&ctx.db, access.tenant_id(), &id)
         .await?
         .map_err(|err| extension_problem(&err))?;
-    Ok(json(
-        StatusCode::OK,
-        Extension::for_user(&row, true)?,
-        ExtensionEnableMeta { also_enabled },
-    ))
+    let enabled = enabled_by(&ctx, Some(access.tenant_id())).await?;
+    let reader = Some((Some(access.tenant_id()), &enabled));
+    let meta = ExtensionEnableMeta { also_enabled };
+    answer(&ctx, StatusCode::OK, row, reader, meta).await
 }
 
 /// `POST /v1/iam/extensions/{id}/disable`: switch it off for the company.
@@ -386,9 +486,7 @@ pub async fn disable(
     let row = tenant_extensions::Model::disable(&ctx.db, access.tenant_id(), &id)
         .await?
         .map_err(|err| extension_problem(&err))?;
-    Ok(json(
-        StatusCode::OK,
-        Extension::for_user(&row, false)?,
-        EmptyMeta::default(),
-    ))
+    let enabled = enabled_by(&ctx, Some(access.tenant_id())).await?;
+    let reader = Some((Some(access.tenant_id()), &enabled));
+    answer(&ctx, StatusCode::OK, row, reader, EmptyMeta::default()).await
 }

@@ -1,10 +1,19 @@
 pub use super::_entities::tenants::{ActiveModel, Column, Entity, Model};
+use std::collections::HashMap;
+
 use loco_rs::prelude::*;
 use uuid::Uuid;
 use zerpto_core::http::ids::ApiIds;
 
-use super::{address::Address, memberships, roles, tenant_extensions};
+use super::{address::Address, memberships, roles, tenant_extensions, users};
 use crate::http::ids::TENANT;
+
+/// The key of the platform's own tenant. Only it publishes extensions, and it
+/// owns the core ones. Nobody can create a tenant with it.
+pub const PLATFORM_KEY: &str = "zerpto";
+
+/// Its id, as `m20261201_000001_tenant_keys` seeds it.
+pub const PLATFORM_ID: Uuid = Uuid::from_u128(0x01935c8e_0000_7000_8000_000000000002);
 
 pub const DEFAULT_CURRENCY: &str = "IDR";
 pub const DEFAULT_TIMEZONE: &str = "Asia/Jakarta";
@@ -35,6 +44,9 @@ impl ActiveModelBehavior for ActiveModel {
 #[derive(Debug, PartialEq, Eq)]
 pub enum InputError {
     TaxIdTaken,
+    KeyTaken,
+    /// The platform tenant's key.
+    KeyReserved,
 }
 
 /// A change to a tenant's details, already checked for shape.
@@ -55,6 +67,8 @@ pub struct TenantChanges {
 /// What a person types to create a tenant, already checked for shape.
 #[derive(Debug)]
 pub struct NewTenant {
+    /// Permanent and unique.
+    pub key: String,
     pub name: String,
     pub legal_name: Option<String>,
     pub tax_id: Option<String>,
@@ -97,6 +111,14 @@ impl Model {
             .ok_or(ModelError::EntityNotFound)
     }
 
+    /// The base currency (ISO 4217), or the default when none was chosen.
+    #[must_use]
+    pub fn base_currency_or_default(&self) -> String {
+        self.base_currency
+            .clone()
+            .unwrap_or_else(|| DEFAULT_CURRENCY.to_string())
+    }
+
     /// The address, if one has been set.
     #[must_use]
     pub fn address(&self) -> Option<Address> {
@@ -117,8 +139,8 @@ impl Model {
     /// Creates a tenant and makes `owner_id` its owner, in one transaction.
     ///
     /// The monolith also seeded the default chart of accounts here; that is
-    /// the accounting service's. TODO: publish a tenant-created event through
-    /// the outbox, in this transaction, so it can seed itself.
+    /// the accounting service's. It reacts to the `extension.enabled` events
+    /// (cause `tenant_created`) this transaction records in the outbox.
     ///
     /// # Errors
     ///
@@ -129,14 +151,21 @@ impl Model {
         owner_id: Uuid,
         new: NewTenant,
     ) -> ModelResult<Result<Self, InputError>> {
+        if new.key == PLATFORM_KEY {
+            return Ok(Err(InputError::KeyReserved));
+        }
         let txn = db.begin().await?;
 
+        if Self::find_by_key(&txn, &new.key).await?.is_some() {
+            return Ok(Err(InputError::KeyTaken));
+        }
         if let Some(tax_id) = &new.tax_id {
             if Self::tax_id_taken(&txn, tax_id, None).await? {
                 return Ok(Err(InputError::TaxIdTaken));
             }
         }
         let mut tenant = ActiveModel {
+            key: ActiveValue::set(new.key),
             name: ActiveValue::set(new.name),
             legal_name: ActiveValue::set(new.legal_name),
             tax_id: ActiveValue::set(new.tax_id),
@@ -166,6 +195,77 @@ impl Model {
 
         txn.commit().await?;
         Ok(Ok(tenant))
+    }
+
+    /// # Errors
+    ///
+    /// When the query fails.
+    pub async fn find_by_key<C: ConnectionTrait>(db: &C, key: &str) -> ModelResult<Option<Self>> {
+        Ok(Entity::find().filter(Column::Key.eq(key)).one(db).await?)
+    }
+
+    /// The tenants of `ids`, by id.
+    ///
+    /// # Errors
+    ///
+    /// When the query fails.
+    pub async fn by_ids<C: ConnectionTrait>(
+        db: &C,
+        ids: Vec<Uuid>,
+    ) -> ModelResult<HashMap<Uuid, Self>> {
+        Ok(Entity::find()
+            .filter(Column::Id.is_in(ids))
+            .all(db)
+            .await?
+            .into_iter()
+            .map(|tenant| (tenant.id, tenant))
+            .collect())
+    }
+
+    /// Makes `user` an owner of the platform tenant, adding or reactivating the
+    /// membership as needed. The user keeps the roles they hold there.
+    ///
+    /// # Errors
+    ///
+    /// When a query fails, or the platform tenant or the `owner` role is
+    /// missing.
+    pub async fn add_platform_owner(
+        db: &DatabaseConnection,
+        user: &users::Model,
+    ) -> ModelResult<()> {
+        let txn = db.begin().await?;
+        let tenant = Self::find_by_key(&txn, PLATFORM_KEY)
+            .await?
+            .ok_or_else(|| ModelError::msg("the platform tenant is missing"))?;
+        let owner = roles::Model::find_system(&txn, roles::OWNER)
+            .await?
+            .ok_or_else(|| ModelError::msg("the system `owner` role is missing"))?;
+        match memberships::Model::find_in_tenant(&txn, user.id, tenant.id).await? {
+            Some(membership) => {
+                let mut role_ids = membership.role_ids(&txn).await?;
+                if !role_ids.contains(&owner.id) {
+                    role_ids.push(owner.id);
+                    membership.replace_roles(&txn, &role_ids).await?;
+                }
+                if !membership.is_active() {
+                    let mut membership = membership.into_active_model();
+                    membership.deactivated_at = ActiveValue::set(None);
+                    membership.update(&txn).await?;
+                }
+            }
+            None => {
+                memberships::Model::create_with_roles(
+                    &txn,
+                    Uuid::now_v7(),
+                    user.id,
+                    tenant.id,
+                    &[owner.id],
+                )
+                .await?;
+            }
+        }
+        txn.commit().await?;
+        Ok(())
     }
 
     /// Whether another tenant already uses this tax id (NPWP).

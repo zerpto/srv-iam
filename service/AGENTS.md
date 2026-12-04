@@ -50,9 +50,12 @@ README "Extending (enterprise)" shows how they are used.
 
 ## Extensions and permissions
 
-- Permission keys are `{extension}.{resource}.{action}` and come only from
-  extension manifests (`models::permissions::Catalogue`). A new IAM permission
-  goes in `../federation/manifest.yaml`, never in Rust.
+- Permission keys are `{tenant}.{extension}.{resource}.{action}` and come only
+  from extension manifests, which write them as `{resource}.{action}`
+  (`models::permissions::Catalogue`). A new IAM permission goes in
+  `../federation/manifest.yaml`; Rust names it only where it checks it.
+- Only the `zerpto` tenant (`models::tenants::PLATFORM_KEY`) publishes and
+  reviews extensions and owns the core ones. The platform key reviews too.
 - Another service's manifest is never copied here: it lives in that project's
   `federation/` and `extensions::sync` fetches it.
 - The configured address (`settings.extensions.core_manifest_urls`) is the core
@@ -327,7 +330,8 @@ re-implement them per service.
   handlers must be idempotent (key on `event.id`). A durable name is
   `<this-service>-<purpose>`.
 - The event body (`EventEnvelope.data`) is a contract: add fields, never change
-  or remove them.
+  or remove them. Event contracts live in `contract.event` (`../../contract.event`): change the schema
+  there first, then the code. Never copy a schema into this repo.
 - Off by default (`EVENTS_ENABLED=false` in development). Local Postgres, Redis
   and NATS are run by the developer; there is no docker compose file here.
 

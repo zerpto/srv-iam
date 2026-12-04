@@ -133,3 +133,12 @@ export function createRegisterExtensionSchema(t: ValidationT) {
 }
 
 export type RegisterExtensionValues = z.infer<ReturnType<typeof createRegisterExtensionSchema>>;
+
+/** `ExtensionRejectInput`. */
+export function createRejectExtensionSchema(t: ValidationT) {
+  return z.object({
+    reason: z.string().trim().min(1, t("rejectReasonRequired")).max(2000, t("rejectReasonTooLong")),
+  });
+}
+
+export type RejectExtensionValues = z.infer<ReturnType<typeof createRejectExtensionSchema>>;

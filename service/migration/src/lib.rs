@@ -15,6 +15,8 @@ mod m20261122_002359_add_profile_to_tenants;
 mod m20261122_002459_seed_owner_role;
 mod m20261126_000001_extensions;
 mod m20261126_000002_tenant_extensions;
+mod m20261201_000001_tenant_keys;
+mod m20261201_000002_extension_owners;
 pub struct Migrator;
 
 #[async_trait::async_trait]
@@ -35,6 +37,8 @@ impl MigratorTrait for Migrator {
             Box::new(m20261122_002459_seed_owner_role::Migration),
             Box::new(m20261126_000001_extensions::Migration),
             Box::new(m20261126_000002_tenant_extensions::Migration),
+            Box::new(m20261201_000001_tenant_keys::Migration),
+            Box::new(m20261201_000002_extension_owners::Migration),
             // inject-above (do not remove this comment)
         ]
     }

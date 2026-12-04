@@ -13,8 +13,25 @@ One image holds the backend and the frontend. Build it from the root of this rep
 outside it is needed on disk:
 
 ```sh
-docker build --secret id=GIT_AUTH_TOKEN -t srv-iam .
+docker build --secret id=GIT_AUTH_TOKEN -t srv-iam:dev .                                   # fast
+docker build --secret id=GIT_AUTH_TOKEN --build-arg PRODUCTION=true -t srv-iam:<version> .  # release
 ```
+
+It starts from two shared base images (see `infra.container` in the monorepo):
+`ghcr.io/zerpto/baseimg-builder:0.1.0` for the build stages and `ghcr.io/zerpto/baseimg-runtime:0.1.0` for the final
+image. If the packages are private, run `docker login ghcr.io` first. Downloads and compiled Rust dependencies are kept in
+BuildKit caches shared with the other services on the same builder.
+
+| Build argument | Default | |
+| --- | --- | --- |
+| `PRODUCTION` | `false` | `true`: fully optimised binary (fat LTO, size), slower to compile. Leave it off for development and testing |
+| `BUILDER_IMAGE`, `RUNTIME_IMAGE` | the `ghcr.io/zerpto/baseimg-*` images above | The base images, for example local `:dev` builds of `infra.container` |
+| `BUILD_SHA` | | Commit id, compiled into the app's version and the Sentry release |
+| `HTTP_PORT`, `GRPC_PORT`, `FRONTEND_PORT` | `4001`, `5001`, `3001` | The image's default ports |
+
+The ports can also be changed without a rebuild, when the container starts: set `PORT`, `GRPC_PORT` or `FRONTEND_PORT`.
+The [Dockerfile](Dockerfile) and [docker/](docker) are the same in every service except the values under "The service"
+at the top of the Dockerfile (`SERVICE` and the three ports).
 
 The shared code is downloaded from GitHub during the build, at the commits in the lockfiles:
 
@@ -33,7 +50,7 @@ can read all four. It is passed as a build secret and is not stored in the image
 
 ### Released images
 
-Publishing a GitHub release builds the image for amd64 and arm64 and publishes it to the GitHub
+Publishing a GitHub release builds the optimised image (`PRODUCTION=true`) for amd64 and publishes it to the GitHub
 registry as `ghcr.io/<owner>/iam`, tagged with the version, its `major.minor` and `latest` (a
 pre-release gets only the version; see
 [release-build.yaml](.github/workflows/release-build.yaml)). The release's tag must be a version,
@@ -44,7 +61,10 @@ gh release create v0.1.0 --target main --generate-notes
 ```
 
 The repository needs the secret `REPO_READ_TOKEN`: a GitHub token that can read the four
-repositories above.
+repositories above. It also needs read access to the
+packages `baseimg-builder` and `baseimg-runtime` (published by `infra.container`), and can pin their version with
+the repository variable `BASE_IMAGE_TAG` (default `0.1.0`). A push to `main` that changes a lockfile or the Dockerfile
+runs the same build without publishing, to warm the caches releases start from.
 
 ### Run
 

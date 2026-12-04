@@ -162,7 +162,9 @@
     "manifestUrlRequired": "Enter the manifest address.",
     "manifestUrlInvalid": "Enter a valid http or https address.",
     "platformKeyRequired": "Enter the platform key.",
-    "platformKeyInvalid": "The platform key has characters that can't be sent. Check what you pasted."
+    "platformKeyInvalid": "The platform key has characters that can't be sent. Check what you pasted.",
+    "rejectReasonRequired": "Say what is wrong with the manifest.",
+    "rejectReasonTooLong": "Use at most 2000 characters."
   },
   "errors": {
     "network": "We couldn't reach the server. Check your connection and try again.",
@@ -657,6 +659,45 @@
       "done": "Done",
       "descriptionNoKey": "Registers a first-party extension from its manifest address, to be reviewed before anyone can use it.",
       "networkErrorNoKey": "The request didn't get an answer. Check your connection and try again. Registering may or may not have happened."
+    },
+    "updateWaiting": "Update waiting",
+    "review": {
+      "title": "Waiting for review",
+      "newHint": "Version {version} is new. Nobody can use it until it is approved.",
+      "updateHint": "Version {version} changes the following. The live version stays in use until it is approved.",
+      "otherChanges": "Only names, descriptions or other details differ.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "approveTitle": "Approve {name}?",
+      "approveNewBody": "It becomes available to every workspace, which can then enable it.",
+      "approveUpdateBody": "The changes apply at once to every workspace that uses it.",
+      "approvedToast": "{name} approved",
+      "rejectTitle": "Reject {name}?",
+      "rejectBody": "The waiting manifest is discarded. A version already approved stays live.",
+      "reason": "Reason",
+      "reasonHint": "The publisher sees it, so say what to fix.",
+      "rejectedToast": "{name} rejected",
+      "rejected": "Last review rejected: {reason}",
+      "refresh": "Fetch manifest again",
+      "refreshedToast": "Manifest fetched. It is waiting for review.",
+      "unchangedToast": "The manifest has not changed.",
+      "manifestShown": "Manifest shown",
+      "waiting": "Waiting for review",
+      "live": "Live",
+      "kinds": {
+        "added": "Added",
+        "removed": "Removed",
+        "changed": "Changed"
+      },
+      "areas": {
+        "version": "Version",
+        "dependencies": "Dependency",
+        "requiredPermissions": "Relies on",
+        "permissions": "Permission",
+        "events": "Event",
+        "menu": "Menu entry",
+        "app": "Frontend"
+      }
     }
   }
 }

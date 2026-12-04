@@ -13,22 +13,22 @@ version: 1.2.0
 core_api: "^1"
 requires: { services: [], grpc: [], topics: [], permissions: [] }
 backend:
-  publishes: [zerpto.order.order.confirmed]
+  publishes: [order.confirmed]
   permissions:
-    - { key: order.sales-orders.read, kind: read, minimum_plan: free, description: View sales orders. }
+    - { key: sales-orders.read, kind: read, minimum_plan: free, description: View sales orders. }
 frontend:
   mode: module-federation
   remote: https://app.zerpto.com/extensions/order/remoteEntry.js
   expose: ./App
   shared: { react: "^19.0.0" }
   menu:
-    - key: order.sales-orders
+    - key: sales-orders
       group: sales
       order: 20
       icon: clipboard-document-check
       label: { en: Orders, id: Pesanan }
       route: /sales/orders
-      permission: order.sales-orders.read
+      permission: sales-orders.read
 "#;
 
 fn order() -> Manifest {
@@ -58,17 +58,67 @@ fn an_unsupported_core_api_is_refused() {
 }
 
 #[test]
-fn names_outside_the_extension_collide() {
+fn a_name_declared_twice_collides() {
     let mut permission = order();
-    permission.backend.permissions[0].key = "iam.users.manage".to_string();
-    let mut topic = order();
-    topic.backend.publishes[0] = "zerpto.iam.user.created".to_string();
-    for manifest in [permission, topic] {
+    permission
+        .backend
+        .permissions
+        .push(permission.backend.permissions[0].clone());
+    let mut event = order();
+    event.backend.publishes.push("order.confirmed".to_string());
+    for manifest in [permission, event] {
         assert!(matches!(
             check(&manifest),
             Err(ManifestError::KeyCollision(_))
         ));
     }
+}
+
+#[test]
+fn names_are_written_short() {
+    let mut permission = order();
+    permission.backend.permissions[0].key = "order.sales-orders.read".to_string();
+    let mut event = order();
+    event.backend.publishes[0] = "zerpto.order.order.confirmed".to_string();
+    let mut entry = order();
+    entry.frontend.as_mut().unwrap().menu[0].key = "order.sales-orders".to_string();
+    for manifest in [permission, event, entry] {
+        assert!(matches!(check(&manifest), Err(ManifestError::Invalid(_))));
+    }
+}
+
+#[test]
+fn another_extensions_permission_needs_it_listed_or_core() {
+    let with = |permission: &str, services: &[&str]| {
+        let mut manifest = order();
+        manifest.requires.services = services.iter().map(ToString::to_string).collect();
+        manifest.frontend.as_mut().unwrap().menu[0].permission = Some(permission.to_string());
+        check(&manifest)
+    };
+    assert_eq!(with("zerpto.iam.users.read", &[]), Ok(()));
+    assert_eq!(
+        with("zerpto.partner.vendors.read", &["@zerpto/partner >=1.0"]),
+        Ok(())
+    );
+    assert!(matches!(
+        with("zerpto.partner.vendors.read", &[]),
+        Err(ManifestError::UndeclaredDependency(_))
+    ));
+    // An own permission must be declared.
+    assert!(matches!(
+        with("sales-orders.manage", &[]),
+        Err(ManifestError::UnknownPermission(_))
+    ));
+}
+
+#[test]
+fn menu_keys_and_permissions_are_qualified_with_the_owner() {
+    let frontend = order().frontend.unwrap().qualified("zerpto", "order");
+    assert_eq!(frontend.menu[0].key, "zerpto.order.sales-orders");
+    assert_eq!(
+        frontend.menu[0].permission.as_deref(),
+        Some("zerpto.order.sales-orders.read")
+    );
 }
 
 #[test]
@@ -158,7 +208,7 @@ fn only_a_core_extension_may_leave_out_its_app() {
 #[test]
 fn a_settings_entry_stays_under_settings_and_has_its_own_key() {
     let entry = SettingsMenuItem {
-        key: "order.purchasing-settings".to_string(),
+        key: "purchasing-settings".to_string(),
         group: Some("finance".to_string()),
         order: 20,
         icon: "adjustments-horizontal".to_string(),
@@ -167,7 +217,7 @@ fn a_settings_entry_stays_under_settings_and_has_its_own_key() {
             id: "Pembelian".to_string(),
         },
         route: "/settings/purchasing".to_string(),
-        permission: "order.purchasing-settings.read".to_string(),
+        permission: "sales-orders.read".to_string(),
     };
     let with = |entry: SettingsMenuItem| {
         let mut manifest = order();
@@ -184,7 +234,7 @@ fn a_settings_entry_stays_under_settings_and_has_its_own_key() {
 
     // The same key as the sidebar entry.
     let taken = SettingsMenuItem {
-        key: "order.sales-orders".to_string(),
+        key: "sales-orders".to_string(),
         ..entry
     };
     assert!(matches!(with(taken), Err(ManifestError::KeyCollision(_))));

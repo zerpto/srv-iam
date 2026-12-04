@@ -1,4 +1,5 @@
-//! `SeaORM` Entity, matches `m20261126_000001_extensions`
+//! `SeaORM` Entity, matches `m20261126_000001_extensions` and
+//! `m20261201_000002_extension_owners`
 
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -10,7 +11,6 @@ pub struct Model {
     pub updated_at: DateTimeWithTimeZone,
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
-    #[sea_orm(unique)]
     pub key: String,
     pub name: String,
     #[sea_orm(column_type = "Text")]
@@ -27,6 +27,9 @@ pub struct Model {
     #[sea_orm(column_type = "Text", nullable)]
     pub rejection_reason: Option<String>,
     pub reviewed_at: Option<DateTimeWithTimeZone>,
+    pub owner_tenant_id: Uuid,
+    pub owner_key: String,
+    pub uploader_id: Option<Uuid>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

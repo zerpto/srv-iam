@@ -17,77 +17,79 @@ requires:
 backend:
   publishes: []
   permissions:
-    - { key: iam.tenant.read, kind: read, minimum_plan: free, description: "View the workspace's information." }
-    - { key: iam.tenant.manage, kind: write, minimum_plan: free, description: "Update the workspace's basic information." }
-    - { key: iam.users.read, kind: read, minimum_plan: free, description: "View the company's users." }
-    - { key: iam.users.manage, kind: write, minimum_plan: free, description: "Invite, deactivate and change users and their access." }
-    - { key: iam.roles.read, kind: read, minimum_plan: free, description: "View roles and the permission catalogue." }
-    - { key: iam.roles.manage, kind: write, minimum_plan: free, description: "Create, change and delete custom roles." }
-    - { key: iam.extensions.manage, kind: write, minimum_plan: free, description: "Enable and disable the company's extensions." }
-    - { key: iam.approval-rules.read, kind: read, minimum_plan: free, description: "View approval rules." }
-    - { key: iam.api-keys.read, kind: read, minimum_plan: free, description: "View API keys." }
+    - { key: tenant.read, kind: read, minimum_plan: free, description: "View the workspace's information." }
+    - { key: tenant.manage, kind: write, minimum_plan: free, description: "Update the workspace's basic information." }
+    - { key: users.read, kind: read, minimum_plan: free, description: "View the company's users." }
+    - { key: users.manage, kind: write, minimum_plan: free, description: "Invite, deactivate and change users and their access." }
+    - { key: roles.read, kind: read, minimum_plan: free, description: "View roles and the permission catalogue." }
+    - { key: roles.manage, kind: write, minimum_plan: free, description: "Create, change and delete custom roles." }
+    - { key: extensions.manage, kind: write, minimum_plan: free, description: "Enable and disable the company's extensions." }
+    - { key: extensions.publish, kind: write, minimum_plan: free, description: "Register extensions and send new versions of them." }
+    - { key: extensions.review, kind: write, minimum_plan: free, description: "Approve and reject extension manifests (the zerpto tenant only)." }
+    - { key: approval-rules.read, kind: read, minimum_plan: free, description: "View approval rules." }
+    - { key: api-keys.read, kind: read, minimum_plan: free, description: "View API keys." }
 frontend:
   mode: module-federation
   remote: ${remote}
   expose: ${expose}
   shared: ${shared}
   # menu:
-  #   - key: iam.dashboard
+  #   - key: dashboard
   #     order: 10
   #     icon: home
   #     label: { en: Dashboard, id: Dasbor }
   #     route: /dashboard
-  #   - key: iam.approvals
+  #   - key: approvals
   #     order: 20
   #     icon: check-badge
   #     label: { en: Approvals, id: Persetujuan }
   #     route: /approvals
   #     badge: approvals
-  #   - key: iam.reports
+  #   - key: reports
   #     order: 600
   #     icon: chart-bar
   #     label: { en: Reports, id: Laporan }
   #     route: /reports
   settings_menu:
-    - key: iam.workspace
+    - key: workspace
       group: organization
       order: 10
       icon: building-office-2
       label: { en: Workspace, id: Workspace }
       route: /settings/workspace
-      permission: iam.tenant.read
-    - key: iam.team
+      permission: tenant.read
+    - key: team
       group: organization
       order: 20
       icon: user-group
       label: { en: Team, id: Tim }
       route: /settings/team
-      permission: iam.users.read
-    - key: iam.roles
+      permission: users.read
+    - key: roles
       group: organization
       order: 30
       icon: shield-check
       label: { en: Roles, id: Peran }
       route: /settings/roles
-      permission: iam.roles.read
-    # - key: iam.approval-rules
+      permission: roles.read
+    # - key: approval-rules
     #   group: organization
     #   order: 40
     #   icon: scale
     #   label: { en: Approval rules, id: Aturan persetujuan }
     #   route: /settings/approvals
-    #   permission: iam.approval-rules.read
-    - key: iam.extensions
+    #   permission: approval-rules.read
+    - key: extensions
       group: developers
       order: 10
       icon: puzzle-piece
       label: { en: Extensions, id: Ekstensi }
       route: /settings/extensions
-      permission: iam.extensions.manage
-    # - key: iam.api-keys
+      permission: extensions.manage
+    # - key: api-keys
     #   group: developers
     #   order: 20
     #   icon: key
     #   label: { en: API keys, id: Kunci API }
     #   route: /settings/api-keys
-    #   permission: iam.api-keys.read
+    #   permission: api-keys.read

@@ -23,8 +23,8 @@ use crate::{
     models::roles::{self, RoleError},
 };
 
-const READ: [&str; 2] = ["iam.roles.read", "iam.roles.manage"];
-const MANAGE: [&str; 1] = ["iam.roles.manage"];
+const READ: [&str; 2] = ["zerpto.iam.roles.read", "zerpto.iam.roles.manage"];
+const MANAGE: [&str; 1] = ["zerpto.iam.roles.manage"];
 
 fn role_problem(err: &RoleError) -> Problem {
     match err {

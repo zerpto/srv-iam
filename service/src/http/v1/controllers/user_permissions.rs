@@ -26,8 +26,8 @@ use crate::{
     plans::provider::provider,
 };
 
-const READ: [&str; 2] = ["iam.users.read", "iam.users.manage"];
-const MANAGE: [&str; 1] = ["iam.users.manage"];
+const READ: [&str; 2] = ["zerpto.iam.users.read", "zerpto.iam.users.manage"];
+const MANAGE: [&str; 1] = ["zerpto.iam.users.manage"];
 
 fn grant_problem(err: &GrantError) -> Problem {
     match err {

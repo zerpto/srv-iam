@@ -44,18 +44,37 @@ value comes from an env var, so nothing is hard-coded per machine.
 | `SENTRY_DSN` | Error reporting (off when empty) |
 | `WEB_APP_URL` | CORS origin of the web app |
 | `REFERENCE_DATA_GRPC_URL` | Reference-data service (gRPC), asked to check a tenant's address |
-| `PLATFORM_API_KEY` | The platform operator's key (`X-Platform-Key`) for the extension registry. Empty refuses every operator call. **Temporarily not checked** on register, refresh, approve and reject, which are open to anyone who can reach the service (see `controllers/extensions.rs`) |
+| `PLATFORM_API_KEY` | The platform operator's key (`X-Platform-Key`) for the extension registry. Empty refuses every operator call. Approving and rejecting also accept a reviewer's access token |
 | `EXTENSION_ALLOWED_HOSTS` | Internal hosts a manifest may be fetched from over plain HTTP, comma-separated. HTTPS needs no entry |
 | `IAM_MANIFEST_URL`, `REFERENCE_DATA_MANIFEST_URL`, `RELAY_MANIFEST_URL` | Where those core extensions serve `manifest.yaml`, fetched at startup and stored as `manifest_url`. Required in production; empty means not fetched |
 | `BILLING_MANIFEST_URL` | The same for billing. Optional: empty leaves billing out |
 
 ## Extensions and permissions
 
-Every permission key is `{extension}.{resource}.{action}` and comes from an extension's `manifest.yaml`. The core
-extensions (`iam`, `reference-data`, `relay`) are installed with the platform and always enabled. The platform
-operator registers and reviews others under `/v1/iam/extensions`; each tenant enables the approved ones. A new tenant
-starts with all approved extensions. Permissions, `/v1/auth/me` and `/v1/iam/menu` only count core and enabled
-extensions.
+Every extension belongs to a tenant and is named `@{tenant}/{key}`. A manifest writes its own permissions
+(`{resource}.{action}`), menu entry keys and events (`{entity}.{event}`) short; IAM qualifies them with the owner, so
+permissions are stored and checked as `{tenant}.{extension}.{resource}.{action}`. The core extensions (`iam`,
+`reference-data`, `relay`, `billing`) are the `zerpto` tenant's, installed with the platform and always enabled.
+
+At present only the `zerpto` tenant publishes: a user there with `zerpto.iam.extensions.publish` registers and
+refreshes extensions. Approving and rejecting takes the platform operator's key, or a `zerpto` user with
+`zerpto.iam.extensions.review`, who may review what they sent. Other tenants see approved extensions only;
+the owner also sees its own in every status, with the manifest address, the waiting manifest and the rejection reason.
+Each tenant enables the approved ones, and a new tenant starts with all of them. Permissions, `/v1/auth/me` and
+`/v1/iam/menu` only count core and enabled extensions.
+
+### The `zerpto` tenant
+
+A migration creates it without members. Make a registered user its owner, then switch to it:
+
+```sh
+cargo loco task platform:add_owner email:you@example.com
+```
+
+Every other tenant chooses a permanent, unique `key` when it is created; `zerpto` is reserved. Tenants that existed
+before keys got one derived from their name. Permission keys saved in roles and direct grants before keys became four
+parts have no effect and must be assigned again, and an extension registered earlier must be refreshed and approved
+again.
 
 Each core extension keeps its `manifest.yaml` in its own project's `federation/`, which serves it. IAM fetches the
 configured addresses when it starts, in the background and with retries, installs what it gets without review, and keeps
@@ -94,13 +113,14 @@ Who calls or listens to IAM, and what they need from it.
 | Every other service | gRPC (`zerpto.iam.v1.Authorization/Authorize`) | Roles, permissions and plan check on every request (`require_any`) | Built: `src/grpc/authorization.rs` |
 | Billing (used by the enterprise edition) | gRPC (`zerpto.iam.v1.Seats/GetSeatsInUse`) | Seats in use of a tenant: active members plus pending invitations (an unknown tenant is 0) | Built: `src/grpc/seats.rs` |
 | Billing (used by the enterprise edition) | gRPC (`zerpto.iam.v1.PhoneVerifications/GetPhoneVerification`) | Whether a user has a verified phone and the stored phone hash, never the number (an unknown user is unverified with an empty hash), for one free trial per person and phone | Built: `src/grpc/phone_verifications.rs` |
-| Accounting | Streaming event (NATS JetStream, outbox) | A tenant-created event, to seed the new tenant's chart of accounts | Not done: IAM does not publish it yet, and Accounting does not subscribe |
+| Inventory | gRPC (`zerpto.iam.v1.Tenants/GetTenant`) | A tenant's base currency (the default `IDR` when none was chosen; an unknown tenant is `found: false` with an empty currency), for amounts such as the inventory valuation report | Built: `src/grpc/tenants.rs`. Inventory does not call it yet |
+| Accounting (and any extension) | Streaming event (NATS JetStream, outbox), `zerpto.iam.extension.enabled` | Learn that an extension was enabled for a tenant (cause `tenant_created` at tenant creation), for example to seed the new tenant's chart of accounts | IAM side Wired: `src/events/extension_enabled.rs`. Accounting side built: it subscribes with durable `accounting-extension-enabled` |
 
 These servers are registered in `src/grpc/server.rs`, answer from this service's database and answer
-`invalid_argument` for a malformed id. `Seats` and `PhoneVerifications` take plain UUIDs. `Authorize` takes API ids
-(`usr-...`, `ten-...`), as its contract says: callers forward what the access token carries. It decides by the same
-rules as IAM's own endpoints (`src/plans/decide.rs`); a non-owner writing on a locked plan is answered `DENIED`,
-because the contract has no read-only decision.
+`invalid_argument` for a malformed id. `Seats`, `PhoneVerifications` and `Tenants` take plain UUIDs.
+`Authorize` takes API ids (`usr-...`, `ten-...`), as its contract says: callers forward what the access token
+carries. It decides by the same rules as IAM's own endpoints (`src/plans/decide.rs`); a non-owner writing on a locked
+plan is answered `DENIED`, because the contract has no read-only decision.
 
 ### Services this service depends on
 
@@ -119,6 +139,19 @@ closed with `503` when it cannot answer.
 Plans are not a peer here: every permission check asks the registered `PlanProvider`, which in this community edition
 locks nothing (see "Extending (enterprise)"). `/v1/auth/me` therefore reports `access: "full"` and
 `trial_available: false`.
+
+## Events published
+
+IAM publishes through the transactional outbox (`zerpto_core::events::outbox::Model::enqueue`, in the same database
+transaction as the change), never to NATS directly. The relay publishes outbox rows to the `IAM` stream
+(`zerpto.iam.>`) when `EVENTS_ENABLED=true`; with it off, rows wait in the outbox.
+
+The event contracts live in `contract.event`: see its [README](../../contract.event/README.md). A change to an event
+is made there first, then here. This service does not repeat the fields.
+
+| Subject | Stream | Published when | Contract | Code |
+| --- | --- | --- | --- | --- |
+| `zerpto.iam.extension.enabled` | `IAM` | An extension is newly enabled for a tenant (the tenant switched it on, a dependency came with it, or tenant creation). Nothing for an extension already enabled or a core one | [schema](../../contract.event/events/iam/extension.enabled.schema.json) | `src/events/extension_enabled.rs` (called from `tenant_extensions::Model::add_missing`) |
 
 ## The HTTP layer
 
@@ -510,7 +543,7 @@ pub async fn sign_in(
 ```rust
 #[debug_handler]
 pub async fn list(State(ctx): State<AppContext>, session: AuthSession) -> ApiResult {
-    let access = session.authorize(&ctx, &["iam.users.manage"]).await?;
+    let access = session.authorize(&ctx, &["zerpto.iam.users.manage"]).await?;
     let logs = audit_logs::Model::list(&ctx.db, access.tenant_id()).await?;
     Ok(json(StatusCode::OK, AuditLog::list(logs), EmptyMeta::default()))
 }

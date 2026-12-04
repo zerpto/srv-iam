@@ -17,12 +17,12 @@ const module_ = (name: string): Rule => ({
 
 /** An empty list leaves that level open. */
 const AREAS: Record<string, Rule> = {
-  "/settings/team": module_("iam.users"),
-  "/settings/roles": module_("iam.roles"),
-  "/settings/workspace": { read: [], manage: ["iam.tenant.manage"] },
-  "/settings/extensions": { read: [], manage: ["iam.extensions.manage"] },
+  "/settings/team": module_("zerpto.iam.users"),
+  "/settings/roles": module_("zerpto.iam.roles"),
+  "/settings/workspace": { read: [], manage: ["zerpto.iam.tenant.manage"] },
+  "/settings/extensions": { read: [], manage: ["zerpto.iam.extensions.manage"] },
   // Billing is not part of this edition: shown only to someone who holds its permission.
-  "/settings/billing": module_("billing.subscription"),
+  "/settings/billing": module_("zerpto.billing.subscription"),
 };
 
 const isUnder = (path: string, base: string) => path === base || path.startsWith(`${base}/`);

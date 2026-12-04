@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # `serve` (the default) runs the backend and the frontend together: signals go to both, and when one
 # stops the other is stopped and the container exits. Any other command runs as given, for example
-# `iam db migrate` or `iam scheduler`.
+# `<service> db migrate` or `<service> scheduler`. The same in every service.
 #
+#   SERVICE         the backend binary (set by the Dockerfile)
 #   BACKEND_ARGS    arguments of the backend (default: start --server-and-worker)
-#   PORT            backend HTTP port (default 4001, config/production.yaml)
-#   GRPC_PORT       backend gRPC port (default 5001)
-#   FRONTEND_PORT   frontend port (default: `port` in extension.json)
+#   PORT            backend HTTP port (the image's default is set by the Dockerfile)
+#   GRPC_PORT       backend gRPC port (likewise)
+#   FRONTEND_PORT   frontend port (likewise; if unset, `port` in extension.json)
 #   LOG_DIR         where backend.log and frontend.log are appended, besides the container's own
 #                   output (default /data/logs; empty turns the files off). Nothing rotates them.
 set -uo pipefail
@@ -48,7 +49,7 @@ fi
 
 read -r -a backend_args <<<"${BACKEND_ARGS:-start --server-and-worker}"
 
-(cd /app/service && exec iam "${backend_args[@]}") >&"${backend_out}" 2>&1 &
+(cd /app/service && exec "${SERVICE}" "${backend_args[@]}") >&"${backend_out}" 2>&1 &
 pids+=($!)
 
 # Both servers read PORT, so the frontend gets its own value. HOSTNAME is the address Next.js binds

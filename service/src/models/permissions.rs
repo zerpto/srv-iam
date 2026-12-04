@@ -1,5 +1,5 @@
 //! The permission catalogue: the keys that extensions declare in their
-//! manifests, `{extension}.{resource}.{action}`.
+//! manifests, stored and checked as `{tenant}.{extension}.{resource}.{action}`.
 //!
 //! Roles and direct grants may use any key an approved extension declares. A
 //! key only has effect while its extension is core or enabled for the tenant.
@@ -13,13 +13,13 @@ use super::{
     roles::ALL_PERMISSIONS,
     tenant_extensions,
 };
-use crate::extensions::manifest::{Kind, ManifestPermission, MinimumPlan};
+use crate::extensions::manifest::{self, Kind, ManifestPermission, MinimumPlan};
 
 /// One permission of the catalogue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Permission {
     pub key: String,
-    /// Key of the extension that declares it.
+    /// Full key (`@{tenant}/{extension}`) of the extension that declares it.
     pub module: String,
     pub write: bool,
     pub paid: bool,
@@ -27,11 +27,12 @@ pub struct Permission {
 }
 
 impl Permission {
+    /// `permission` as declared by `owner`'s extension `key`.
     #[must_use]
-    pub fn declared(module: &str, permission: ManifestPermission) -> Self {
+    pub fn declared(owner: &str, key: &str, permission: ManifestPermission) -> Self {
         Self {
-            key: permission.key,
-            module: module.to_string(),
+            key: manifest::qualify_permission(owner, key, &permission.key),
+            module: manifest::full_key(owner, key),
             write: permission.kind == Kind::Write,
             paid: permission.minimum_plan == MinimumPlan::Paid,
             description: permission.description,
@@ -61,7 +62,12 @@ impl Catalogue {
                     .backend
                     .permissions
                     .into_iter()
-                    .map(|permission| Permission::declared(&extension.key, permission)),
+                    // A manifest stored before keys became short is skipped
+                    // until it is fetched again.
+                    .filter(|permission| permission.key.split('.').count() == 2)
+                    .map(|permission| {
+                        Permission::declared(&extension.owner_key, &extension.key, permission)
+                    }),
             );
         }
         Ok(Self::new(permissions))

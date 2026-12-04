@@ -74,6 +74,21 @@ export function disableExtension(id: string) {
   return callApi(() => sdk.extensions.disableExtension({ id }));
 }
 
+/** POST /v1/iam/extensions/{id}/approve. 409 when the waiting manifest can't go live. */
+export function approveExtension(id: string) {
+  return callApi(() => sdk.extensions.approveExtension({ id }));
+}
+
+/** POST /v1/iam/extensions/{id}/reject. */
+export function rejectExtension(id: string, reason: string) {
+  return callApi(() => sdk.extensions.rejectExtension({ id, reason }));
+}
+
+/** POST /v1/iam/extensions/{id}/refresh: the owner has the manifest fetched again. */
+export function refreshExtension(id: string) {
+  return callApi(() => sdk.extensions.refreshExtension({ id }));
+}
+
 /**
  * POST /v1/iam/extensions. The result waits for review.
  *

@@ -2,17 +2,32 @@ use chrono::{DateTime, Utc};
 use loco_rs::model::ModelResult;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use zerpto_core::http::ids::ApiIds;
 
 use crate::{
     extensions::manifest::{LocalizedText, Manifest, MenuItem, SettingsMenuItem},
-    models::{extensions, menu},
+    http::ids::USER,
+    models::{extensions, menu, tenants},
 };
+
+/// A tenant named by another record (`TenantRef`).
+#[derive(Debug, Serialize, Deserialize, TS)]
+pub struct TenantRef {
+    pub id: String,
+    pub key: String,
+    pub name: String,
+}
 
 /// An extension (`Extension` in the API contract).
 #[derive(Debug, Serialize, Deserialize, TS)]
 pub struct Extension {
     pub id: String,
     pub key: String,
+    /// `@{tenant}/{key}`.
+    pub full_key: String,
+    pub owner: TenantRef,
+    /// Who sent the latest manifest (`usr-…`).
+    pub uploader_id: Option<String>,
     pub name: String,
     pub description: String,
     pub version: String,
@@ -32,44 +47,51 @@ pub struct Extension {
 }
 
 impl Extension {
-    /// Everything, as the platform operator sees it.
+    /// `enabled` is `None` for the platform operator. `private` shows what only
+    /// the owner tenant and the operator see: the uploader, the manifest
+    /// address, a waiting manifest and the last rejection.
     ///
     /// # Errors
     ///
     /// When a stored manifest cannot be read.
-    pub fn for_operator(row: &extensions::Model) -> ModelResult<Self> {
+    pub fn new(
+        row: &extensions::Model,
+        owner: &tenants::Model,
+        enabled: Option<bool>,
+        private: bool,
+    ) -> ModelResult<Self> {
+        let pending_manifest = if private {
+            row.waiting_manifest()?
+        } else {
+            None
+        };
         Ok(Self {
             id: row.api_id(),
             key: row.key.clone(),
+            full_key: row.full_key(),
+            owner: TenantRef {
+                id: owner.api_id(),
+                key: owner.key.clone(),
+                name: owner.name.clone(),
+            },
+            uploader_id: row
+                .uploader_id
+                .filter(|_| private)
+                .map(|id| ApiIds::new(USER).encode(&id)),
             name: row.name.clone(),
             description: row.description.clone(),
             version: row.version.clone(),
             party: extensions::FIRST_PARTY.to_string(),
             core: row.core,
             status: row.status.clone(),
-            enabled: None,
-            manifest_url: row.manifest_url.clone(),
+            enabled,
+            manifest_url: row.manifest_url.clone().filter(|_| private),
             manifest: row.live_manifest()?,
-            pending_manifest: row.waiting_manifest()?,
-            rejection_reason: row.rejection_reason.clone(),
+            pending_manifest,
+            rejection_reason: row.rejection_reason.clone().filter(|_| private),
             reviewed_at: row.reviewed_at.map(|at| at.with_timezone(&Utc)),
             created_at: row.created_at.with_timezone(&Utc),
             updated_at: row.updated_at.with_timezone(&Utc),
-        })
-    }
-
-    /// As a signed-in user sees it: nothing of the review.
-    ///
-    /// # Errors
-    ///
-    /// As [`for_operator`](Self::for_operator).
-    pub fn for_user(row: &extensions::Model, enabled: bool) -> ModelResult<Self> {
-        Ok(Self {
-            enabled: Some(enabled),
-            manifest_url: None,
-            pending_manifest: None,
-            rejection_reason: None,
-            ..Self::for_operator(row)?
         })
     }
 }
@@ -77,7 +99,7 @@ impl Extension {
 /// `meta` of enabling an extension.
 #[derive(Debug, Serialize, Deserialize, TS)]
 pub struct ExtensionEnableMeta {
-    /// Keys of the dependencies the call switched on.
+    /// Full keys of the dependencies the call switched on.
     pub also_enabled: Vec<String>,
 }
 

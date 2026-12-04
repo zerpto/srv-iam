@@ -24,7 +24,7 @@ pub struct Manifest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "ManifestRequires")]
 pub struct Requires {
-    /// Non-core extensions, each as `<key> <version range>`.
+    /// Non-core extensions, each as `@{tenant}/{key} <version range>`.
     pub services: Vec<String>,
     pub grpc: Vec<String>,
     pub topics: Vec<String>,
@@ -34,12 +34,14 @@ pub struct Requires {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "ManifestBackend")]
 pub struct Backend {
+    /// Events as `{entity}.{event}`.
     pub publishes: Vec<String>,
     pub permissions: Vec<ManifestPermission>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ManifestPermission {
+    /// `{resource}.{action}`.
     pub key: String,
     pub kind: Kind,
     pub minimum_plan: MinimumPlan,
@@ -138,8 +140,52 @@ pub struct LocalizedText {
     pub id: String,
 }
 
+/// `@{tenant}/{key}`, which names an extension on the whole platform.
+#[must_use]
+pub fn full_key(owner: &str, key: &str) -> String {
+    format!("@{owner}/{key}")
+}
+
+/// The tenant key and the extension key of `@{tenant}/{key}`.
+#[must_use]
+pub fn split_full_key(full_key: &str) -> Option<(&str, &str)> {
+    full_key.strip_prefix('@')?.split_once('/')
+}
+
+/// The four-part form of a permission named in the manifest of `owner`'s
+/// extension `key`: its own `{resource}.{action}` gets `{owner}.{key}.`, and a
+/// four-part key stays as it is.
+#[must_use]
+pub fn qualify_permission(owner: &str, key: &str, permission: &str) -> String {
+    if permission.split('.').count() == 2 {
+        format!("{owner}.{key}.{permission}")
+    } else {
+        permission.to_string()
+    }
+}
+
+impl Frontend {
+    /// Both menus as they are shown for `owner`'s extension `key`: entry keys
+    /// become `{owner}.{key}.{name}` and permissions four-part.
+    #[must_use]
+    pub fn qualified(mut self, owner: &str, key: &str) -> Self {
+        for item in &mut self.menu {
+            item.key = format!("{owner}.{key}.{}", item.key);
+            item.permission = item
+                .permission
+                .take()
+                .map(|permission| qualify_permission(owner, key, &permission));
+        }
+        for item in &mut self.settings_menu {
+            item.key = format!("{owner}.{key}.{}", item.key);
+            item.permission = qualify_permission(owner, key, &item.permission);
+        }
+        self
+    }
+}
+
 impl Requires {
-    /// The keys of the extensions this one depends on.
+    /// The full keys of the extensions this one depends on.
     #[must_use]
     pub fn service_keys(&self) -> Vec<&str> {
         self.services
