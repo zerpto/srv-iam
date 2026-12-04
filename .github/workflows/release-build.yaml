@@ -5,11 +5,9 @@ name: Build Docker Image
 # image is tagged 1.2.3, 1.2 and latest. A pre-release (a tag such as v1.2.3-rc.1, or a release marked
 # as one) gets only its own version.
 #
-# It starts in three ways:
-#   - tag.yaml starts it for the tag it has just pushed and made a release of. A tag or a release made
-#     with the workflow's own token starts no other workflow (GitHub's rule), so tag.yaml runs this one
-#     itself, through workflow_dispatch.
-#   - Publishing a release by hand on GitHub (release: published).
+# It starts in two ways:
+#   - Publishing a release on GitHub (release: published). tag.yaml only saves the release as a draft,
+#     so the image is built when someone publishes that draft.
 #   - Actions > Build Docker Image > Run workflow, choosing a tag, to build or rebuild that version.
 # Run on a branch, it stops at the first step.
 #
