@@ -114,7 +114,7 @@ Who calls or listens to IAM, and what they need from it.
 | Billing (used by the enterprise edition) | gRPC (`zerpto.iam.v1.Seats/GetSeatsInUse`) | Seats in use of a tenant: active members plus pending invitations (an unknown tenant is 0) | Built: `src/grpc/seats.rs` |
 | Billing (used by the enterprise edition) | gRPC (`zerpto.iam.v1.PhoneVerifications/GetPhoneVerification`) | Whether a user has a verified phone and the stored phone hash, never the number (an unknown user is unverified with an empty hash), for one free trial per person and phone | Built: `src/grpc/phone_verifications.rs` |
 | Inventory | gRPC (`zerpto.iam.v1.Tenants/GetTenant`) | A tenant's base currency (the default `IDR` when none was chosen; an unknown tenant is `found: false` with an empty currency), for amounts such as the inventory valuation report | Built: `src/grpc/tenants.rs`. Inventory does not call it yet |
-| Accounting | Streaming event (NATS JetStream, outbox) | A tenant-created event, to seed the new tenant's chart of accounts | Not done: IAM does not publish it yet, and Accounting does not subscribe |
+| Accounting (and any extension) | Streaming event (NATS JetStream, outbox), `zerpto.iam.extension.enabled` | Learn that an extension was enabled for a tenant (cause `tenant_created` at tenant creation), for example to seed the new tenant's chart of accounts | IAM side Wired: `src/events/extension_enabled.rs`. Accounting side built: it subscribes with durable `accounting-extension-enabled` |
 
 These servers are registered in `src/grpc/server.rs`, answer from this service's database and answer
 `invalid_argument` for a malformed id. `Seats`, `PhoneVerifications` and `Tenants` take plain UUIDs.
@@ -139,6 +139,19 @@ closed with `503` when it cannot answer.
 Plans are not a peer here: every permission check asks the registered `PlanProvider`, which in this community edition
 locks nothing (see "Extending (enterprise)"). `/v1/auth/me` therefore reports `access: "full"` and
 `trial_available: false`.
+
+## Events published
+
+IAM publishes through the transactional outbox (`zerpto_core::events::outbox::Model::enqueue`, in the same database
+transaction as the change), never to NATS directly. The relay publishes outbox rows to the `IAM` stream
+(`zerpto.iam.>`) when `EVENTS_ENABLED=true`; with it off, rows wait in the outbox.
+
+The event contracts live in `contract.event`: see its [README](../../contract.event/README.md). A change to an event
+is made there first, then here. This service does not repeat the fields.
+
+| Subject | Stream | Published when | Contract | Code |
+| --- | --- | --- | --- | --- |
+| `zerpto.iam.extension.enabled` | `IAM` | An extension is newly enabled for a tenant (the tenant switched it on, a dependency came with it, or tenant creation). Nothing for an extension already enabled or a core one | [schema](../../contract.event/events/iam/extension.enabled.schema.json) | `src/events/extension_enabled.rs` (called from `tenant_extensions::Model::add_missing`) |
 
 ## The HTTP layer
 

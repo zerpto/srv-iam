@@ -12,9 +12,10 @@ use crate::models::tenants::PLATFORM_KEY;
 /// The version of the core API that `core_api` ranges are matched against.
 pub const CORE_API_VERSION: Version = Version::new(1, 0, 0);
 
-/// The extensions installed with the platform, all the `zerpto` tenant's. Their
-/// keys cannot be registered. `billing` is reserved here although this edition does not ship
-/// it: a service that extends this one adds it.
+/// The extensions installed with the platform, all the `zerpto` tenant's.
+///
+/// Their keys cannot be registered. `billing` is reserved here although this
+/// edition does not ship it: a service that extends this one adds it.
 pub const CORE_KEYS: [&str; 4] = ["iam", "reference-data", "billing", "relay"];
 
 /// The sidebar groups the core owns.

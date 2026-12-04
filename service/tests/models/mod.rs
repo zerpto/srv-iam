@@ -21,3 +21,5 @@ mod plans;
 mod extensions;
 
 mod manifests;
+
+mod extension_enabled_events;

@@ -18,6 +18,7 @@ use super::{
     tenants::{self, PLATFORM_ID, PLATFORM_KEY},
 };
 use crate::{
+    events::extension_enabled_cause::ExtensionEnabledCause,
     extensions::{
         manifest::{self, split_full_key, Manifest},
         manifest_check::{self, ManifestError, CORE_KEYS},
@@ -467,7 +468,13 @@ impl Model {
 
         let dependencies = row.dependencies(&txn).await?;
         for tenant_id in tenant_extensions::Model::tenants_using(&txn, row.id).await? {
-            tenant_extensions::Model::add_missing(&txn, tenant_id, &dependencies).await?;
+            tenant_extensions::Model::add_missing(
+                &txn,
+                tenant_id,
+                &dependencies,
+                ExtensionEnabledCause::Dependency,
+            )
+            .await?;
         }
         txn.commit().await?;
         Ok(Ok(row))

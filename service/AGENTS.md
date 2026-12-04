@@ -330,7 +330,8 @@ re-implement them per service.
   handlers must be idempotent (key on `event.id`). A durable name is
   `<this-service>-<purpose>`.
 - The event body (`EventEnvelope.data`) is a contract: add fields, never change
-  or remove them.
+  or remove them. Event contracts live in `contract.event` (`../../contract.event`): change the schema
+  there first, then the code. Never copy a schema into this repo.
 - Off by default (`EVENTS_ENABLED=false` in development). Local Postgres, Redis
   and NATS are run by the developer; there is no docker compose file here.
 

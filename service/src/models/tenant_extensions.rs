@@ -9,6 +9,9 @@ use sea_orm::TransactionTrait;
 use uuid::Uuid;
 
 use super::extensions::{self, ExtensionError};
+use crate::events::{
+    extension_enabled::ExtensionEnabled, extension_enabled_cause::ExtensionEnabledCause,
+};
 
 #[async_trait::async_trait]
 impl ActiveModelBehavior for ActiveModel {
@@ -82,10 +85,14 @@ impl Model {
     }
 
     /// Enables those of `wanted` the tenant lacks, and returns their full keys.
+    /// Each one added also records an `extension.enabled` event in the outbox,
+    /// in `db`'s transaction, with `cause`. Extensions already enabled and core
+    /// ones produce nothing.
     pub(super) async fn add_missing<C: ConnectionTrait>(
         db: &C,
         tenant_id: Uuid,
         wanted: &[extensions::Model],
+        cause: ExtensionEnabledCause,
     ) -> ModelResult<Vec<String>> {
         let enabled = Self::enabled_ids(db, tenant_id).await?;
         let mut added = Vec::new();
@@ -93,12 +100,20 @@ impl Model {
             if extension.core || enabled.contains(&extension.id) {
                 continue;
             }
-            ActiveModel {
+            let row = ActiveModel {
                 tenant_id: ActiveValue::set(tenant_id),
                 extension_id: ActiveValue::set(extension.id),
                 ..Default::default()
             }
             .insert(db)
+            .await?;
+            ExtensionEnabled::new(
+                extension.full_key(),
+                extension.id,
+                row.created_at.with_timezone(&chrono::Utc),
+                cause,
+            )
+            .enqueue(db, tenant_id)
             .await?;
             added.push(extension.full_key());
         }
@@ -118,7 +133,13 @@ impl Model {
     ) -> ModelResult<()> {
         extensions::lock(txn).await?;
         let approved = extensions::Model::list(txn, Some(extensions::APPROVED)).await?;
-        Self::add_missing(txn, tenant_id, &approved).await?;
+        Self::add_missing(
+            txn,
+            tenant_id,
+            &approved,
+            ExtensionEnabledCause::TenantCreated,
+        )
+        .await?;
         Ok(())
     }
 
@@ -147,8 +168,20 @@ impl Model {
             }));
         }
         let dependencies = extension.dependencies(&txn).await?;
-        let also_enabled = Self::add_missing(&txn, tenant_id, &dependencies).await?;
-        Self::add_missing(&txn, tenant_id, std::slice::from_ref(&extension)).await?;
+        let also_enabled = Self::add_missing(
+            &txn,
+            tenant_id,
+            &dependencies,
+            ExtensionEnabledCause::Dependency,
+        )
+        .await?;
+        Self::add_missing(
+            &txn,
+            tenant_id,
+            std::slice::from_ref(&extension),
+            ExtensionEnabledCause::Enabled,
+        )
+        .await?;
         txn.commit().await?;
         Ok(Ok((extension, also_enabled)))
     }

@@ -139,8 +139,8 @@ impl Model {
     /// Creates a tenant and makes `owner_id` its owner, in one transaction.
     ///
     /// The monolith also seeded the default chart of accounts here; that is
-    /// the accounting service's. TODO: publish a tenant-created event through
-    /// the outbox, in this transaction, so it can seed itself.
+    /// the accounting service's. It reacts to the `extension.enabled` events
+    /// (cause `tenant_created`) this transaction records in the outbox.
     ///
     /// # Errors
     ///
