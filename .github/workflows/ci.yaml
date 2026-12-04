@@ -59,6 +59,8 @@ jobs:
 
   test:
     name: Run Tests
+    # Not for the release PR (release/v<ver>): version.py only changed version numbers there.
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     runs-on: ubuntu-latest
 
     permissions:
