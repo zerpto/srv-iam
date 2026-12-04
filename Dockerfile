@@ -20,9 +20,9 @@
 # in the image. What is sent to the builder is limited by Dockerfile.dockerignore, beside this file.
 #
 # The build stages start from ghcr.io/zerpto/baseimg-builder (infra.container): the toolchains, the shared Cargo
-# profile and target directory, and git set up for GIT_AUTH_TOKEN. Downloads and compiled
-# dependencies live in the BuildKit cache mounts the base documents, under ids shared by every
-# service, so what another service already fetched or compiled is reused here. The final stage
+# profile, and git set up for GIT_AUTH_TOKEN. Downloads and sccache live in the BuildKit cache mounts
+# the base documents, under ids shared by every service. The compiled dependencies are a layer of
+# the backend stage (see "Backend"). The final stage
 # starts from ghcr.io/zerpto/baseimg-runtime (also infra.container): the runtime packages, Node and the
 # `node` user, so nothing is installed here.
 
@@ -44,26 +44,74 @@ ARG PRODUCTION=true
 
 # --- Backend -------------------------------------------------------------------
 # The binary is statically linked (musl).
+#
+# The dependencies are compiled in a layer of their own, so a release, which only changes this
+# crate's version and sources, compiles this crate and not the dependencies. The registry cache of
+# the image build keeps that layer, so a new tag reuses it. Two build stages:
+#   recipe   what decides the dependencies: the manifests and the lockfile, with this crate's own
+#            version set to 0.0.0 (a version bump must not change the layer), and empty sources.
+#   backend  compiles that recipe, then adds the real sources and compiles this crate.
+FROM ${BUILDER_IMAGE} AS recipe
+ARG SERVICE
+
+WORKDIR /src/${SERVICE}/service
+COPY service/Cargo.toml service/Cargo.lock ./
+COPY service/migration/Cargo.toml migration/
+
+# The version of this crate and of its migration crate, in each manifest and in the lockfile (--locked
+# needs them to agree), then empty sources for the targets the manifests name.
+RUN <<'EOF'
+set -eu
+for manifest in Cargo.toml migration/Cargo.toml; do
+    name="$(perl -ne 'if (/^name = "([^"]+)"/) { print $1; exit }' "$manifest")"
+    perl -0pi -e 's/^version = "[^"]*"/version = "0.0.0"/m' "$manifest"
+    NAME="$name" perl -0pi -e 's/(name = "\Q$ENV{NAME}\E"\nversion = )"[^"]*"/$1"0.0.0"/' Cargo.lock
+done
+mkdir -p src/bin migration/src
+: > src/lib.rs
+echo 'fn main() {}' > src/bin/main.rs
+: > migration/src/lib.rs
+EOF
+
 FROM ${BUILDER_IMAGE} AS backend
 ARG SERVICE
 ARG PRODUCTION
-# Optional commit id, compiled into the app's version and the Sentry release.
+
+# The target directory is part of the image layers here, not a cache mount: a mount is not kept in a
+# layer, and the compiled dependencies must be. This replaces the base's /cargo-target.
+ENV CARGO_TARGET_DIR=/build-target
+
+COPY --from=recipe /src/ /src/
+WORKDIR /src/${SERVICE}/service
+
+# The profile and sccache come from the base; zerpto-cargo-build reads PRODUCTION. The same --bin
+# is built as below, so the dependencies are compiled the way the real build needs them. The empty
+# sources are removed afterwards, so they cannot stay beside the real ones.
+RUN --mount=type=secret,id=GIT_AUTH_TOKEN \
+    --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,id=sccache,target=/sccache,sharing=locked \
+    zerpto-cargo-build --locked --bin "${SERVICE}" \
+    && rm -rf src migration/src
+
+# Optional commit id, compiled into the app's version and the Sentry release. Declared here, after
+# the dependency layer, because a changed build argument changes the layers that follow it.
 ARG BUILD_SHA
 
 COPY service/ /src/${SERVICE}/service/
 # The extension manifest, compiled into the binary (include_str! of ../../../manifest.yaml in
 # service/src/http/manifest.rs), which serves it at /manifest.yaml.
 COPY manifest.yaml /src/${SERVICE}/
-WORKDIR /src/${SERVICE}/service
 
-# The profile, CARGO_TARGET_DIR and sccache come from the base; zerpto-cargo-build reads PRODUCTION.
-# The binary is copied out, because a cache mount is not part of the layer.
+# Cargo decides whether a path crate is current by file times. Touch the sources, so none can look
+# older than the empty ones the dependency layer was built with. The binary is copied out, because
+# the build directory is not part of the final image.
 RUN --mount=type=secret,id=GIT_AUTH_TOKEN \
     --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
-    --mount=type=cache,id=cargo-target,target=/cargo-target,sharing=locked \
     --mount=type=cache,id=sccache,target=/sccache,sharing=locked \
-    zerpto-cargo-build --locked --bin "${SERVICE}" \
+    find src migration/src -type f -exec touch {} + \
+    && zerpto-cargo-build --locked --bin "${SERVICE}" \
     && install -D -m 0755 "${CARGO_TARGET_DIR}/release/${SERVICE}" "/out/${SERVICE}"
 
 # --- Frontend build ------------------------------------------------------------
