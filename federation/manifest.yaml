@@ -7,7 +7,7 @@
 key: iam
 name: Identity and access
 description: Users, companies, roles, permissions and extensions.
-version: 0.1.0
+version: 0.1.1
 core_api: "^1"
 requires:
   services: []
