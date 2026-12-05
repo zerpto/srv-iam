@@ -1,6 +1,6 @@
 {
   "name": "extension-iam",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "IAM settings screens: a Next.js app serving a federated frontend that web.app loads",
   "type": "module",
