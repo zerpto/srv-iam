@@ -1,9 +1,9 @@
 name: Build Docker Image
 
 # Builds the image from the repository's Dockerfile at a release tag, optimised (PRODUCTION=true), and
-# publishes it as ghcr.io/<owner>/<IMAGE_NAME> for linux/amd64. The tag must be a version (v1.2.3): the
-# image is tagged 1.2.3, 1.2 and latest. A pre-release (a tag such as v1.2.3-rc.1, or a release marked
-# as one) gets only its own version.
+# publishes it as ghcr.io/<owner>/<IMAGE_NAME> for linux/amd64 and linux/arm64. The tag must be a
+# version (v1.2.3): the image is tagged 1.2.3, 1.2 and latest. A pre-release (a tag such as
+# v1.2.3-rc.1, or a release marked as one) gets only its own version.
 #
 # It starts in two ways:
 #   - Publishing a release on GitHub (release: published). tag.yaml only saves the release as a draft,
@@ -11,15 +11,19 @@ name: Build Docker Image
 #   - Actions > Build Docker Image > Run workflow, choosing a tag, to build or rebuild that version.
 # Run on a branch, it stops at the first step.
 #
+# Each architecture is built on a runner of its own kind, as emulating one is far too slow. Both push
+# an untagged image; the publish job joins them under the version tags.
+#
 # The build starts from the base images of infra.container, ghcr.io/<owner>/baseimg-builder and
 # ghcr.io/<owner>/baseimg-runtime, at the tag in the repository variable BASE_IMAGE_TAG (default
 # 0.1.1, the version the Dockerfile uses; keep the two the same). Their packages must grant this repository read access.
 #
 # Cache. The image layers are cached in the registry, as the separate package
-# ghcr.io/<owner>/<IMAGE_NAME>-buildcache:cache, so the image's own package page shows only versions and
-# its pull command is never the cache. Any tag can read it, so no run has to warm it first. The Dockerfile's cache mounts (crate downloads,
-# sccache, Corepack, the pnpm store) last for one build only: a change to a lockfile downloads and
-# compiles its dependencies again.
+# ghcr.io/<owner>/<IMAGE_NAME>-buildcache, so the image's own package page shows only versions and
+# its pull command is never the cache. It has one tag per architecture (cache-amd64, cache-arm64).
+# Any tag can read it, so no run has to warm it first. The dependencies are a layer of their own (see
+# the Dockerfile), so a release compiles only the service. The Dockerfile's other cache mounts (crate
+# downloads, sccache, Corepack, the pnpm store) last for one build only.
 #
 # Repository secret needed: REPO_READ_TOKEN, a token that can read the repositories the build
 # downloads (srv-core, contract-proto, web-ui, web-sdk). The workflow's own token cannot.
@@ -41,12 +45,21 @@ concurrency:
 
 jobs:
   build:
-    name: Build and publish
-    runs-on: ubuntu-latest
+    name: Build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
 
     permissions:
       contents: read
       packages: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
 
     env:
       BASE_IMAGE_TAG: ${{ vars.BASE_IMAGE_TAG || '0.1.1' }}
@@ -65,19 +78,13 @@ jobs:
       # A registry name is lower case; the owner's name may not be.
       - name: Name the images
         id: image
-        env:
-          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           owner="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
-          prerelease=false
-          case "$GITHUB_REF_NAME" in *-*) prerelease=true ;; esac
-          if [ "$RELEASE_PRERELEASE" = true ]; then prerelease=true; fi
           {
             echo "name=${owner}/${IMAGE_NAME}"
-            echo "cache=${owner}/${IMAGE_NAME}-buildcache:cache"
+            echo "cache=${owner}/${IMAGE_NAME}-buildcache:cache-${{ matrix.arch }}"
             echo "builder=${owner}/baseimg-builder:${BASE_IMAGE_TAG}"
             echo "runtime=${owner}/baseimg-runtime:${BASE_IMAGE_TAG}"
-            echo "prerelease=${prerelease}"
           } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4
@@ -90,7 +97,85 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Read the image tags and labels
+      - name: Read the image labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.image.outputs.name }}
+
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            PRODUCTION=true
+            BUILD_SHA=${{ github.sha }}
+            BUILDER_IMAGE=${{ steps.image.outputs.builder }}
+            RUNTIME_IMAGE=${{ steps.image.outputs.runtime }}
+          secrets: GIT_AUTH_TOKEN=${{ secrets.REPO_READ_TOKEN }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=registry,ref=${{ steps.image.outputs.cache }}
+          cache-to: type=registry,ref=${{ steps.image.outputs.cache }},mode=max,image-manifest=true,oci-mediatypes=true
+
+      # The digest is passed on as an empty file named after it.
+      - name: Save the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/digests"
+          touch "${RUNNER_TEMP}/digests/${DIGEST#sha256:}"
+
+      - name: Upload the digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    needs: build
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Download the digests
+        uses: actions/download-artifact@v8
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+
+      - name: Name the image
+        id: image
+        env:
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          prerelease=false
+          case "$GITHUB_REF_NAME" in *-*) prerelease=true ;; esac
+          if [ "$RELEASE_PRERELEASE" = true ]; then prerelease=true; fi
+          {
+            echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE_NAME}"
+            echo "prerelease=${prerelease}"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to the GitHub registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Read the image tags
         id: meta
         uses: docker/metadata-action@v6
         with:
@@ -100,19 +185,19 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}},enable=${{ steps.image.outputs.prerelease != 'true' }}
 
-      - name: Build and push
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64
-          build-args: |
-            PRODUCTION=true
-            BUILD_SHA=${{ github.sha }}
-            BUILDER_IMAGE=${{ steps.image.outputs.builder }}
-            RUNTIME_IMAGE=${{ steps.image.outputs.runtime }}
-          secrets: GIT_AUTH_TOKEN=${{ secrets.REPO_READ_TOKEN }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=registry,ref=${{ steps.image.outputs.cache }}
-          cache-to: type=registry,ref=${{ steps.image.outputs.cache }},mode=max,image-manifest=true,oci-mediatypes=true
+      - name: Tag the multi-architecture image
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while IFS= read -r tag; do args+=(-t "$tag"); done <<< "$TAGS"
+          for digest in *; do args+=("${IMAGE}@sha256:${digest}"); done
+          docker buildx imagetools create "${args[@]}"
+
+      - name: Check the result
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: docker buildx imagetools inspect "${IMAGE}:${VERSION}"
