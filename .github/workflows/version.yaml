@@ -1,5 +1,7 @@
 name: Set Version
 
+run-name: Set version ${{ inputs.version }}
+
 # Run by hand (Actions > Set Version > Run workflow) with the new version, such as 0.2.0 or 0.2.0-rc.1.
 # It writes the version everywhere with scripts/version.py (manifest.yaml, the service's
 # Cargo.toml and Cargo.lock, the migration crate, federation/package.json) and opens a pull request

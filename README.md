@@ -62,7 +62,7 @@ and reopen it).
 
 ### Released images
 
-Merging the Set Version pull request (above) and publishing the draft release it leaves, builds the optimised image (`PRODUCTION=true`) for amd64 and publishes it to the GitHub
+Merging the Set Version pull request (above) and publishing the draft release it leaves, builds the optimised image (`PRODUCTION=true`) for amd64 and arm64 and publishes it to the GitHub
 registry as `ghcr.io/<owner>/iam`, tagged with the version, its `major.minor` and `latest` (a
 pre-release gets only the version; see
 [release-build.yaml](.github/workflows/release-build.yaml)). The release's tag must be a version,
@@ -76,7 +76,7 @@ The repository needs the secret `REPO_READ_TOKEN`: a GitHub token that can read 
 repositories above. It also needs read access to the
 packages `baseimg-builder` and `baseimg-runtime` (published by `infra.container`), and can pin their version with
 the repository variable `BASE_IMAGE_TAG` (default `0.1.1`). The image layers are cached in the registry
-(`ghcr.io/<owner>/iam-buildcache:cache`), so no run has to warm a cache first.
+(`ghcr.io/<owner>/iam-buildcache` (one tag per architecture)), so no run has to warm a cache first.
 
 ### Run
 
