@@ -27,7 +27,7 @@ BuildKit caches shared with the other services on the same builder.
 | `PRODUCTION` | `false` | `true`: fully optimised binary (fat LTO, size), slower to compile. Leave it off for development and testing |
 | `BUILDER_IMAGE`, `RUNTIME_IMAGE` | the `ghcr.io/zerpto/baseimg-*` images above | The base images, for example local `:dev` builds of `infra.container` |
 | `BUILD_SHA` | | Commit id, compiled into the app's version and the Sentry release |
-| `HTTP_PORT`, `GRPC_PORT`, `FRONTEND_PORT` | `4001`, `5001`, `3001` | The image's default ports |
+| `HTTP_PORT`, `GRPC_PORT`, `FRONTEND_PORT` | `80`, `50051`, `3030` | The image's default ports |
 
 The ports can also be changed without a rebuild, when the container starts: set `PORT`, `GRPC_PORT` or `FRONTEND_PORT`.
 The [Dockerfile](Dockerfile) and [docker/](docker) are the same in every service except the values under "The service"
@@ -84,14 +84,14 @@ Postgres, Redis and NATS run outside the container:
 
 ```sh
 docker run --env-file <env-file> \
-  -p 4001:4001 -p 5001:5001 -p 3001:3001 -v iam-data:/data srv-iam
+  -p 80:80 -p 50051:50051 -p 3030:3030 -v iam-data:/data srv-iam
 ```
 
 | Port | What | Setting |
 | --- | --- | --- |
-| `4001` | Backend HTTP | `PORT` |
-| `5001` | Backend gRPC | `GRPC_PORT` |
-| `3001` | Frontend | `FRONTEND_PORT` |
+| `80` | Backend HTTP | `PORT` |
+| `50051` | Backend gRPC | `GRPC_PORT` |
+| `3030` | Frontend | `FRONTEND_PORT` |
 
 The env file must set:
 

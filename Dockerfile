@@ -31,10 +31,11 @@
 ARG SERVICE=iam
 # The image's default ports. Each can also be changed when the container starts, with the
 # environment variables PORT, GRPC_PORT and FRONTEND_PORT. Outside Docker, the defaults are in
-# service/config/production.yaml and federation/extension.json; keep them the same.
-ARG HTTP_PORT=4001
-ARG GRPC_PORT=5001
-ARG FRONTEND_PORT=3001
+# service/config/*.yaml and federation/extension.json (each service differs, so several can run on
+# one machine). In Docker every service uses the same three: HTTP 80, gRPC 50051, frontend 3030.
+ARG HTTP_PORT=80
+ARG GRPC_PORT=50051
+ARG FRONTEND_PORT=3030
 
 # --- Build settings ------------------------------------------------------------
 ARG BUILDER_IMAGE=ghcr.io/zerpto/baseimg-builder:0.1.1
