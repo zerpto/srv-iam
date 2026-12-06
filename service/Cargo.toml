@@ -12,10 +12,10 @@ default-run = "iam"
 [workspace.dependencies]
 # What every service shares (HTTP contract, IAM client, events, storage,
 # relay). Pinned to a released tag; update by bumping it.
-zerpto-core = { git = "https://github.com/zerpto/srv-core", tag = "v0.1.0" }
+zerpto-core = { git = "https://github.com/zerpto/srv-core", tag = "v0.1.1" }
 # The gRPC contracts between services, generated from `com.zerpto.proto`. Pinned
 # to a released tag, as `zerpto-core`.
-zerpto-proto = { git = "https://github.com/zerpto/contract-proto", tag = "v0.1.0", features = ["reference-data", "iam"] }
+zerpto-proto = { git = "https://github.com/zerpto/contract-proto", tag = "v0.1.2", features = ["reference-data", "iam"] }
 # zerpto-core pins the Loco version: keep `version` on the same minor as core's.
 # Loco's default features include `db-sqlite` (and mailer, compression); they
 # are listed out here without them so SQLite is never compiled. `db-postgres`
