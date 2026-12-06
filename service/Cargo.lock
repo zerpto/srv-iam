@@ -6740,8 +6740,8 @@ dependencies = [
 
 [[package]]
 name = "zerpto-core"
-version = "0.1.0"
-source = "git+https://github.com/zerpto/srv-core?tag=v0.1.0#dfd35288be0151a296b3a77c95e0d814fe347b21"
+version = "0.1.1"
+source = "git+https://github.com/zerpto/srv-core?tag=v0.1.1#2ee312b41ca35e264129a3647b6dd34f2fbaf201"
 dependencies = [
  "async-nats",
  "async-trait",
@@ -6810,8 +6810,8 @@ dependencies = [
 
 [[package]]
 name = "zerpto-proto"
-version = "0.5.0"
-source = "git+https://github.com/zerpto/contract-proto?tag=v0.1.0#4375f8a693d5c19b44ab8805eafd51263f26e752"
+version = "0.1.2"
+source = "git+https://github.com/zerpto/contract-proto?tag=v0.1.2#9b98390f698d56279b06c09eb1b8ed2621f82009"
 dependencies = [
  "prost",
  "prost-types",

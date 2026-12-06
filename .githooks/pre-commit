@@ -1,0 +1,30 @@
+#!/bin/sh
+# Rejects a commit when Rust code is not formatted (cargo fmt) or does not compile (cargo check).
+# Enable once per clone: git config core.hooksPath .githooks
+# Fix formatting with: (cd service && cargo fmt --all)
+
+# Only when a Rust file or a manifest is staged.
+git diff --cached --name-only --diff-filter=ACMR | grep -Eq '\.rs$|Cargo\.(toml|lock)$' || exit 0
+
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root/service" || exit 1
+
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "pre-commit: cargo is not on PATH." >&2
+  exit 1
+fi
+
+echo "pre-commit: cargo fmt --check ..." >&2
+if ! cargo fmt --all -- --check >/dev/null 2>&1; then
+  echo "pre-commit: Rust code is not formatted." >&2
+  echo "Run: (cd service && cargo fmt --all), stage the changes, commit again." >&2
+  exit 1
+fi
+
+echo "pre-commit: cargo check (the first run after a change can take minutes) ..." >&2
+if ! cargo check --all-targets; then
+  echo "pre-commit: cargo check failed. Fix the errors above, then commit again." >&2
+  exit 1
+fi
+
+echo "pre-commit: ok" >&2
