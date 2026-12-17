@@ -6382,6 +6382,7 @@ dependencies = [
  "insta",
  "loco-rs",
  "migration",
+ "prost-types",
  "reqwest",
  "rstest",
  "sea-orm",
