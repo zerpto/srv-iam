@@ -22,6 +22,26 @@ env:
   TOOLCHAIN_PROFILE: minimal
 
 jobs:
+  # A zerpto-* crate taken from a local path (a sibling checkout, such as ../../contract.proto/crate)
+  # does not exist on the runner, so clippy and the tests could not build. Fail here first with a
+  # clear message: switch it to its git tag in service/Cargo.toml. The release build checks the same.
+  dependencies:
+    name: Check Dependencies
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout the code
+        uses: actions/checkout@v7
+      - name: Check that no zerpto crate is a local path
+        run: |
+          if grep -nE '^[[:space:]]*zerpto-[a-z-]+[[:space:]]*=.*\bpath[[:space:]]*=' $(find . -name Cargo.toml -not -path '*/target/*'); then
+            echo "::error::A zerpto crate comes from a local path (above). Use its git tag."
+            exit 1
+          fi
+
   rustfmt:
     name: Check Style
     runs-on: ubuntu-latest
@@ -41,6 +61,7 @@ jobs:
 
   clippy:
     name: Run Clippy
+    needs: dependencies
     runs-on: ubuntu-latest
 
     permissions:
@@ -66,6 +87,7 @@ jobs:
     name: Run Tests
     # Not for the release PR (release/v<ver>): version.py only changed version numbers there.
     if: ${{ !startsWith(github.head_ref, 'release/') }}
+    needs: dependencies
     runs-on: ubuntu-latest
 
     permissions:

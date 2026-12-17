@@ -86,10 +86,12 @@ impl Hooks for App {
         Ok(initializers_with(grpc::server::routes, subscriptions))
     }
 
-    fn routes(_ctx: &AppContext) -> AppRoutes {
+    fn routes(ctx: &AppContext) -> AppRoutes {
         AppRoutes::with_default_routes() // controller routes below
             .add_route(http::manifest::routes())
             .add_routes(http::v1::routing::routes())
+            // Test-only; empty unless `settings.testing.enabled`.
+            .add_routes(http::v1::routing::testing_routes(ctx))
     }
     async fn connect_workers(ctx: &AppContext, queue: &Queue) -> Result<()> {
         queue.register(DownloadWorker::build(ctx)).await?;

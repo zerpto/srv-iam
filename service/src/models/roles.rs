@@ -400,7 +400,8 @@ impl Model {
             .await?
             .iter()
             .any(|invitation| invitation.role_uuids().contains(&self.id));
-        if held > 0 || invited {
+        let used_by_rule = super::approval_rules::Model::role_in_use(db, self.id).await?;
+        if held > 0 || invited || used_by_rule {
             return Ok(Err(RoleError::InUse));
         }
         self.delete(db).await?;

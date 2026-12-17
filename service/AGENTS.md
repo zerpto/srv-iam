@@ -74,14 +74,14 @@ Everything every service needs lives in a separate repo/crate,
 service depends on it by git tag and updates by bumping the tag
 (`[workspace.dependencies]` in `Cargo.toml`) and `Cargo.lock`; a change in a
 local checkout is not picked up. One crate with feature flags: `events`,
-`storage`, `relay` (HTTP, gRPC, settings and Sentry are always on). The
+`relay` (HTTP, gRPC, settings and Sentry are always on). The
 IAM enables all three; drop a flag it does not use.
 
 - **In core:** the HTTP contract (`Problem`, envelope, paging, ids and the
   prefix registry, idempotency, filters, money, `Nullable`, `CurrentSession`),
   the IAM authorization client, the health service and proto,
   events (outbox, relay, consumer, cleanup task and the outbox migration),
-  storage (backend, sniffing, uploads, signed links), relay, settings
+  relay, settings
   (`CoreSettings`), and the Sentry, SQL-report, events and gRPC server
   initializers.
 - **In a service:** its `/v1` controllers, requests and responses, models and
@@ -115,6 +115,13 @@ IAM enables all three; drop a flag it does not use.
    "update"), answer in words and do not edit any file. When a change follows
    from it, offer it in one line and wait for a yes. An approved plan or an
    explicit request counts as a go-ahead; a remark does not.
+
+## Test-only endpoint
+
+`/v1/testing/iam/*` (`http/v1/controllers/testing.rs`) exists for end-to-end tests. It is mounted by
+`http::v1::routing::testing_routes(ctx)` only when `settings.testing.enabled` (`TESTING_ENABLED`), and guarded by
+`http::testing_key::TestingOperator` (`X-Testing-Key` = `TESTING_API_KEY`). Production leaves both off and empty;
+keep it that way and keep it out of `routes()`.
 
 ## Auth in a service
 
@@ -247,21 +254,10 @@ re-implement them per service.
 - The IAM service implements the server side from `zerpto-proto`. Keep the hot path
   cheap there (indexed lookups); it is called on every request of every service.
 
-### Storage (files)
-- `ctx.storage` is built in `App::after_context` from `settings.storage`
-  (`local` in development, Cloudflare R2 in production).
-- `storage/sniff.rs`: decide a file's type from its bytes, never from the
-  client's claim (`Sniffed::check_attachment`, `Sniffed::document`,
-  `Sniffed::evidence`) and enforce size limits. `storage/files.rs`: `Files`
-  (`store` as `<folder>/<tenant uuid>/<file uuid>.<ext>`, `read`, `remove`);
-  `helpers::clean_filename`.
-- `storage/uploads.rs`: `MultipartFiles` reads multipart files and
-  `FileError::problem()` maps refusals to `422 unsupported_file_type` /
-  `file_too_large`. `storage/file_links.rs`: `FileLinks`, signed,
-  15-minute download links that need no sign-in, scoped by `purpose`; set
-  `API_URL` in production so the links name the public address.
-- Each service keeps its own file table (id UUIDv7, tenant, path, name, type,
-  size); the bytes go through this module.
+### Files
+- This service stores no files and has no object storage. Only the relay
+  service talks to the outside world (R2 included), so a feature that needs
+  files goes through relay: agree its contract in `contract.proto` first.
 
 ### Relay messages (queue job to the relay service)
 - A service never sends email/WhatsApp itself. After its transaction commits it

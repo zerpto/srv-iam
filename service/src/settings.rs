@@ -24,6 +24,22 @@ pub struct Settings {
     /// The extension registry.
     #[serde(default)]
     pub extensions: ExtensionSettings,
+    /// The test-only endpoints (`/v1/testing/...`). Off unless enabled.
+    #[serde(default)]
+    pub testing: TestingSettings,
+}
+
+/// The test-only endpoints. Production leaves both unset.
+#[derive(Debug, Default, Deserialize)]
+pub struct TestingSettings {
+    /// Whether the `/v1/testing` routes are mounted at all
+    /// (`TESTING_ENABLED`). Off, they answer `404`.
+    #[serde(default)]
+    pub enabled: bool,
+    /// The key sent as `X-Testing-Key` (`TESTING_API_KEY`). Left empty, every
+    /// call is refused.
+    #[serde(default)]
+    pub api_key: String,
 }
 
 /// The extension registry.

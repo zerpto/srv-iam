@@ -136,6 +136,10 @@ settings:
   # Google sign-in.
   google:
     client_id: "<%= get_env(name="GOOGLE_CLIENT_ID", default="") %>"
+  # Test-only endpoints (/v1/testing). Production leaves them off.
+  testing:
+    enabled: <%= get_env(name="TESTING_ENABLED", default="true") %>
+    api_key: "<%= get_env(name="TESTING_API_KEY", default="dev-only-testing-key") %>"
   # The extension registry: the platform operator's key, and the internal hosts
   # a manifest may be fetched from over plain HTTP (comma-separated).
   extensions:
@@ -168,15 +172,6 @@ settings:
   sentry:
     dsn: "<%= get_env(name="SENTRY_DSN", default="") %>"
     traces_sample_rate: <%= get_env(name="SENTRY_TRACES_SAMPLE_RATE", default="0.0") %>
-  # Uploaded files. Local disk here; set STORAGE_DRIVER=r2 and the R2_* variables
-  # to test against Cloudflare R2.
-  storage:
-    driver: <%= get_env(name="STORAGE_DRIVER", default="local") %>
-    dir: <%= get_env(name="STORAGE_DIR", default="storage") %>
-    r2_bucket: "<%= get_env(name="R2_BUCKET", default="") %>"
-    r2_endpoint: "<%= get_env(name="R2_ENDPOINT", default="") %>"
-    r2_access_key_id: "<%= get_env(name="R2_ACCESS_KEY_ID", default="") %>"
-    r2_secret_access_key: "<%= get_env(name="R2_SECRET_ACCESS_KEY", default="") %>"
   # The relay service's Redis queue. Off until this service sends messages.
   relay:
     enabled: <%= get_env(name="RELAY_ENABLED", default="false") %>

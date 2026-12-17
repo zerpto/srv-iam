@@ -17,6 +17,8 @@ mod m20261126_000001_extensions;
 mod m20261126_000002_tenant_extensions;
 mod m20261201_000001_tenant_keys;
 mod m20261201_000002_extension_owners;
+mod m20261206_000001_approval_rules;
+mod m20261206_000002_approvals;
 pub struct Migrator;
 
 #[async_trait::async_trait]
@@ -39,6 +41,8 @@ impl MigratorTrait for Migrator {
             Box::new(m20261126_000002_tenant_extensions::Migration),
             Box::new(m20261201_000001_tenant_keys::Migration),
             Box::new(m20261201_000002_extension_owners::Migration),
+            Box::new(m20261206_000001_approval_rules::Migration),
+            Box::new(m20261206_000002_approvals::Migration),
             // inject-above (do not remove this comment)
         ]
     }

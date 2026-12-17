@@ -142,6 +142,10 @@ settings:
   # Google sign-in.
   google:
     client_id: <%= get_env(name="GOOGLE_CLIENT_ID", default="") %>
+  # Test-only endpoints (/v1/testing). Production leaves them off.
+  testing:
+    enabled: <%= get_env(name="TESTING_ENABLED", default="false") %>
+    api_key: "<%= get_env(name="TESTING_API_KEY", default="") %>"
   # The extension registry: the platform operator's key, and the internal hosts
   # a manifest may be fetched from over plain HTTP (comma-separated).
   extensions:
@@ -174,13 +178,6 @@ settings:
   sentry:
     dsn: <%= get_env(name="SENTRY_DSN", default="") %>
     traces_sample_rate: <%= get_env(name="SENTRY_TRACES_SAMPLE_RATE", default="0.0") %>
-  # Uploaded files, in Cloudflare R2.
-  storage:
-    driver: r2
-    r2_bucket: <%= get_env(name="R2_BUCKET") %>
-    r2_endpoint: <%= get_env(name="R2_ENDPOINT") %>
-    r2_access_key_id: <%= get_env(name="R2_ACCESS_KEY_ID") %>
-    r2_secret_access_key: <%= get_env(name="R2_SECRET_ACCESS_KEY") %>
   # The address clients reach this service at, for file download links.
   api_url: <%= get_env(name="API_URL") %>
   # The relay service's Redis queue.

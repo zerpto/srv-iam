@@ -48,7 +48,7 @@ fn role_problem(err: &RoleError) -> Problem {
         ),
         RoleError::InUse => Problem::conflict(
             "role_in_use",
-            "Someone still holds this role. Move them to another role first.",
+            "Someone still holds this role, or an approval rule uses it. Move them or change the rule first.",
         ),
         RoleError::PermissionsRequired => Problem::unprocessable(
             "permissions_required",

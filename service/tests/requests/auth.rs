@@ -18,6 +18,21 @@ async fn sign_up_rejects_a_short_password() {
 
 #[tokio::test]
 #[serial]
+async fn sign_up_rejects_a_seven_character_password() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let response = request
+            .post("/v1/auth/sign-up")
+            .json(
+                &json!({"name": "Siti Rahma", "email": "siti@example.com", "password": "1234567"}),
+            )
+            .await;
+        assert_eq!(response.status_code(), 422);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
 async fn sign_up_creates_a_pending_account() {
     request::<App, _, _>(|request, _ctx| async move {
         let response = request

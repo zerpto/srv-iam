@@ -12,7 +12,11 @@
 #[allow(clippy::empty_enums)]
 pub mod _entities;
 pub mod address;
+pub mod amount;
+pub mod approval_rules;
+pub mod approvals;
 pub mod digest;
+pub mod document_type;
 pub mod extensions;
 pub mod invitations;
 pub mod members;

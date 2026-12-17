@@ -15,7 +15,7 @@ pub struct TenantsService {
 
 #[tonic::async_trait]
 impl Tenants for TenantsService {
-    /// An unknown tenant is not found, with an empty currency.
+    /// An unknown tenant is not found, with empty settings.
     async fn get_tenant(
         &self,
         request: Request<GetTenantRequest>,
@@ -25,10 +25,12 @@ impl Tenants for TenantsService {
             Ok(tenant) => GetTenantResponse {
                 found: true,
                 base_currency: tenant.base_currency_or_default(),
+                timezone: tenant.timezone_or_default(),
             },
             Err(ModelError::EntityNotFound) => GetTenantResponse {
                 found: false,
                 base_currency: String::new(),
+                timezone: String::new(),
             },
             Err(err) => {
                 tracing::error!(error = %err, "tenant lookup failed");

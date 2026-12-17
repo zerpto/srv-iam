@@ -49,6 +49,7 @@ async fn a_tenant_without_a_base_currency_gets_the_default() {
     let response = get_tenant(ctx, tenant.id).await;
     assert!(response.found);
     assert_eq!(response.base_currency, tenants::DEFAULT_CURRENCY);
+    assert_eq!(response.timezone, tenants::DEFAULT_TIMEZONE);
 }
 
 #[tokio::test]
@@ -58,6 +59,7 @@ async fn unknown_tenant_is_not_found() {
     let response = get_tenant(&boot.app_context, Uuid::now_v7()).await;
     assert!(!response.found);
     assert!(response.base_currency.is_empty());
+    assert!(response.timezone.is_empty());
 }
 
 #[tokio::test]
