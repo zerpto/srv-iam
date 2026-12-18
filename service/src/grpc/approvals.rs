@@ -1,6 +1,7 @@
-//! Whether a document needs approval (`zerpto.iam.v1.Approvals`), asked by the
-//! service that owns the document. The approvers decide over REST; the outcome
-//! reaches the document's service as the `approval.decided` event.
+//! Whether a document needs approval (`zerpto.iam.v1.Approvals`).
+//!
+//! The service that owns the document asks. The approvers decide over REST; the
+//! outcome reaches the document's service as the `approval.decided` event.
 
 use std::collections::HashSet;
 

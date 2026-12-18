@@ -141,7 +141,7 @@ settings:
   # Google sign-in: the OAuth client ID(s), comma-separated. Empty refuses every
   # Google sign-in.
   google:
-    client_id: <%= get_env(name="GOOGLE_CLIENT_ID", default="") %>
+    client_id: "<%= get_env(name="GOOGLE_CLIENT_ID", default="") %>"
   # Test-only endpoints (/v1/testing). Production leaves them off.
   testing:
     enabled: <%= get_env(name="TESTING_ENABLED", default="false") %>

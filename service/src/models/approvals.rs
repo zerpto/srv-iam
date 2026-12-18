@@ -79,7 +79,7 @@ pub enum Requested {
     /// No active rule covers the document.
     NotRequired,
     /// An approval request is open for the document.
-    Pending(Model),
+    Pending(Box<Model>),
 }
 
 /// Filters of `GET /v1/iam/approvals`.
@@ -207,7 +207,7 @@ impl Model {
         if let Some(open) =
             Self::pending_for(db, tenant_id, new.document_type, new.document_id).await?
         {
-            return Ok(Requested::Pending(open));
+            return Ok(Requested::Pending(Box::new(open)));
         }
         let Some(rule) =
             approval_rules::Model::active_for(db, tenant_id, new.document_type).await?
@@ -233,12 +233,12 @@ impl Model {
         .insert(db)
         .await;
         match inserted {
-            Ok(created) => Ok(Requested::Pending(created)),
+            Ok(created) => Ok(Requested::Pending(Box::new(created))),
             // A concurrent call opened it first.
             Err(err) if is_unique_violation(&err) => {
                 Self::pending_for(db, tenant_id, new.document_type, new.document_id)
                     .await?
-                    .map(Requested::Pending)
+                    .map(|row| Requested::Pending(Box::new(row)))
                     .ok_or_else(|| ModelError::Any(err.into()))
             }
             Err(err) => Err(err.into()),

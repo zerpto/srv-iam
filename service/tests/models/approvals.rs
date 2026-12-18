@@ -76,7 +76,7 @@ async fn pending(db: &DatabaseConnection, tenant_id: Uuid, input: NewRequest) ->
         .await
         .unwrap()
     {
-        Requested::Pending(approval) => approval,
+        Requested::Pending(approval) => *approval,
         Requested::NotRequired => panic!("expected a pending approval"),
     }
 }

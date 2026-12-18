@@ -176,7 +176,7 @@ impl Model {
         .insert(db)
         .await;
         match inserted {
-            Ok(rule) => Ok(Ok(rule)),
+            Ok(created) => Ok(Ok(created)),
             Err(err) if is_unique_violation(&err) => Ok(Err(ApprovalRuleError::RuleExists)),
             Err(err) => Err(err.into()),
         }

@@ -20,9 +20,10 @@ pub struct UsersQuery {
     pub offset: Option<u64>,
 }
 
-/// `GET /v1/testing/iam/users`: the email-verified users that end-to-end tests
-/// registered (`e2e+<random>@zerpto.com` or `@zerpto.my.id`,
-/// `users::E2E_EMAIL_PATTERNS`). Needs `X-Testing-Key`; only mounted when
+/// `GET /v1/testing/iam/users`: the end-to-end test users with a verified email.
+///
+/// Only emails like `e2e+<random>@zerpto.com` or `@zerpto.my.id` count
+/// (`users::E2E_EMAIL_PATTERNS`). Needs `X-Testing-Key`; only mounted when
 /// testing is enabled.
 ///
 /// # Errors
