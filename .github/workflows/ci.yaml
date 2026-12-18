@@ -22,9 +22,11 @@ env:
   TOOLCHAIN_PROFILE: minimal
 
 jobs:
-  # A zerpto-* crate taken from a local path (a sibling checkout, such as ../../contract.proto/crate)
-  # does not exist on the runner, so clippy and the tests could not build. Fail here first with a
-  # clear message: switch it to its git tag in service/Cargo.toml. The release build checks the same.
+  # A dependency taken from a local path (a sibling checkout, such as ../../contract.proto/crate or
+  # link:../../web.ui) does not exist on the runner, so clippy, the tests and the image build could not
+  # use it. Fail here first with a clear message: switch it to its git tag. The release build checks
+  # the same. Cargo: only the zerpto-* crates. package.json: every dependency, and a git address must
+  # end in a version tag.
   dependencies:
     name: Check Dependencies
     runs-on: ubuntu-latest
@@ -41,6 +43,46 @@ jobs:
             echo "::error::A zerpto crate comes from a local path (above). Use its git tag."
             exit 1
           fi
+      # The workflow runs in service/; package.json files are anywhere in the repository.
+      - name: Check that no package is a local path or an untagged git address
+        working-directory: .
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          SKIP = {"node_modules", ".next", "dist", "build", "target", ".git"}
+          SECTIONS = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+          # A path on this machine: no runner has it.
+          LOCAL = re.compile(r"^(link:|file:|portal:|workspace:|\.{1,2}/|/|~/)")
+          # A git address (npm shorthand included). It must name a version tag, never a branch or a commit.
+          GIT = re.compile(r"^(github:|gitlab:|bitbucket:|git\+|git:|git@|https?://.+\.git\b|[\w.-]+/[\w.-]+(#|$))")
+          TAGGED = re.compile(r"#(semver:.+|v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$")
+
+          failed = False
+          for path in sorted(Path(".").rglob("package.json")):
+              if SKIP & set(path.parts):
+                  continue
+              data = json.loads(path.read_text(encoding="utf-8"))
+              pins = {}
+              for section in SECTIONS:
+                  pins.update({f"{section}.{name}": spec for name, spec in data.get(section, {}).items()})
+              pnpm = data.get("pnpm", {})
+              pins.update({f"pnpm.overrides.{name}": spec for name, spec in pnpm.get("overrides", {}).items()})
+              pins.update({f"resolutions.{name}": spec for name, spec in data.get("resolutions", {}).items()})
+              for where, spec in pins.items():
+                  if not isinstance(spec, str):
+                      continue
+                  if LOCAL.match(spec):
+                      print(f"::error file={path}::{where} is {spec!r}, a local path. Use its git tag, such as github:zerpto/web-ui#v0.1.1.")
+                      failed = True
+                  elif GIT.match(spec) and not TAGGED.search(spec):
+                      print(f"::error file={path}::{where} is {spec!r}, a git address with no version tag. End it with #v1.2.3.")
+                      failed = True
+          sys.exit(1 if failed else 0)
+          PY
 
   rustfmt:
     name: Check Style

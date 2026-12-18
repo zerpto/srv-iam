@@ -173,6 +173,7 @@ pub async fn send_phone_code(
         template: "auth.phone_code".to_string(),
         tenant_id: None,
         data: json!({ "code": code, "ttl_minutes": settings.phone.code_ttl_minutes }),
+        ..Default::default()
     }
     .send(&ctx)
     .await?;

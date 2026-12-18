@@ -90,6 +90,7 @@ pub async fn sign_up(
             "name": user.name,
             "verify_url": format!("{}?token={token}", Settings::load(&ctx)?.url("verify-email")),
         }),
+        ..Default::default()
     }
     .send(&ctx)
     .await?;

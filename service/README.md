@@ -391,7 +391,7 @@ default-run = "iam-enterprise"
 [dependencies]
 zerpto_iam = { path = "../srv.iam/service" } # git + tag later
 # The same source and tag as community.
-zerpto-core = { git = "https://github.com/zerpto/srv-core", tag = "v0.1.0", features = ["events", "relay"] }
+zerpto-core = { git = "https://github.com/zerpto/srv-core", tag = "v0.1.2", features = ["events", "relay"] }
 # The same version and features as community; `generators` keeps `cargo loco generate` working.
 loco-rs = { version = "1.3", default-features = false, features = ["auth", "cli", "generators", "with-db", "db-postgres", "cache_inmem", "cache_redis", "worker_redis"] }
 migration = { path = "migration" }
