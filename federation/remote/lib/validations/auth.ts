@@ -1,7 +1,7 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 
-/** Mirrors `minLength: 12` on new passwords in the auth spec. */
+/** Mirrors `minLength: 8` on new passwords in the auth spec. */
 export const MIN_PASSWORD_LENGTH = 8;
 
 /** Validation messages are translated, so schemas are built per render with `t`. */

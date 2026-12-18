@@ -6,9 +6,10 @@ use loco_rs::{
 };
 use serial_test::serial;
 use zerpto_core::{relay::RelaySettings, settings::CoreSettings};
+use zerpto_iam::settings::Settings;
 
 /// The variables `config/production.yaml` requires.
-const VARS: [(&str, &str); 16] = [
+const VARS: [(&str, &str); 12] = [
     ("DATABASE_URL", "postgres://user:pass@localhost/service"),
     ("JWT_SECRET", "test-secret"),
     ("HOST", "https://api.example.com"),
@@ -18,10 +19,6 @@ const VARS: [(&str, &str); 16] = [
     ("REFERENCE_DATA_GRPC_URL", "http://reference-data:5002"),
     ("API_URL", "https://api.example.com"),
     ("RELAY_REDIS_URL", "redis://127.0.0.1:6380"),
-    ("R2_BUCKET", "test-bucket"),
-    ("R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"),
-    ("R2_ACCESS_KEY_ID", "test-access-key"),
-    ("R2_SECRET_ACCESS_KEY", "test-secret-key"),
     ("IAM_MANIFEST_URL", "https://iam.example.com/manifest.yaml"),
     (
         "REFERENCE_DATA_MANIFEST_URL",
@@ -77,9 +74,11 @@ fn production_config_is_complete() {
     assert!(settings.events.enabled, "events are on in production");
 
     assert!(config.scheduler.is_some(), "scheduler block");
-    assert_eq!(
-        settings.storage.driver, "r2",
-        "production stores files in R2"
+
+    let iam: Settings = config.settings().expect("`settings:` block");
+    assert!(
+        !iam.testing.enabled && iam.testing.api_key.is_empty(),
+        "the test-only endpoints are off in production"
     );
     let relay: RelaySettings = config
         .settings

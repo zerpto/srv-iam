@@ -18,3 +18,7 @@ pub const EXTENSION: &str = "ext";
 /// A region, owned by the reference-data service; IAM only stores and echoes
 /// the id of a tenant address's region.
 pub const REGION: &str = "reg";
+/// An approval rule.
+pub const APPROVAL_RULE: &str = "arl";
+/// An approval request. Shared with the services that show it (`order`).
+pub const APPROVAL: &str = "apr";

@@ -45,9 +45,19 @@ value comes from an env var, so nothing is hard-coded per machine.
 | `WEB_APP_URL` | CORS origin of the web app |
 | `REFERENCE_DATA_GRPC_URL` | Reference-data service (gRPC), asked to check a tenant's address |
 | `PLATFORM_API_KEY` | The platform operator's key (`X-Platform-Key`) for the extension registry. Empty refuses every operator call. Approving and rejecting also accept a reviewer's access token |
+| `TESTING_ENABLED`, `TESTING_API_KEY` | Test-only `GET /v1/testing/iam/users` (verified end-to-end test users), guarded by the key in `X-Testing-Key`. On in development and test; the route group is not mounted otherwise (`404`). **Production must leave both unset.** An empty key refuses everyone |
 | `EXTENSION_ALLOWED_HOSTS` | Internal hosts a manifest may be fetched from over plain HTTP, comma-separated. HTTPS needs no entry |
 | `IAM_MANIFEST_URL`, `REFERENCE_DATA_MANIFEST_URL`, `RELAY_MANIFEST_URL` | Where those core extensions serve `manifest.yaml`, fetched at startup and stored as `manifest_url`. Required in production; empty means not fetched |
 | `BILLING_MANIFEST_URL` | The same for billing. Optional: empty leaves billing out |
+
+## Test-only endpoint
+
+`GET /v1/testing/iam/users?limit=&offset=` lists the email-verified users that end-to-end tests registered, whose
+email is `e2e+<random>@zerpto.com` or `e2e+<random>@zerpto.my.id` (`users::E2E_EMAIL_PATTERNS`) (`email`, `name`, `email_verified_at`; no ids or
+passwords) with `meta: {count, limit, offset}` (limit default 50, max 100). It needs `X-Testing-Key` equal to
+`TESTING_API_KEY` (`401` otherwise; an empty key refuses everyone). It is mounted by `http::v1::routing::testing_routes`
+only when `TESTING_ENABLED=true`, so a disabled install answers `404`. Production config defaults both to off and empty;
+never set them there. The contract is `testing.yaml` in `openapi`.
 
 ## Extensions and permissions
 
@@ -114,10 +124,12 @@ Who calls or listens to IAM, and what they need from it.
 | Billing (used by the enterprise edition) | gRPC (`zerpto.iam.v1.Seats/GetSeatsInUse`) | Seats in use of a tenant: active members plus pending invitations (an unknown tenant is 0) | Built: `src/grpc/seats.rs` |
 | Billing (used by the enterprise edition) | gRPC (`zerpto.iam.v1.PhoneVerifications/GetPhoneVerification`) | Whether a user has a verified phone and the stored phone hash, never the number (an unknown user is unverified with an empty hash), for one free trial per person and phone | Built: `src/grpc/phone_verifications.rs` |
 | Inventory | gRPC (`zerpto.iam.v1.Tenants/GetTenant`) | A tenant's base currency (the default `IDR` when none was chosen; an unknown tenant is `found: false` with an empty currency), for amounts such as the inventory valuation report | Built: `src/grpc/tenants.rs`. Inventory does not call it yet |
+| Order (purchase order submit; later accounting for AP invoice and payment) | gRPC (`zerpto.iam.v1.Approvals/RequestApproval`) | Whether a document needs approval under the tenant's active rule (`NOT_REQUIRED`, or `PENDING` with an `approval_id`). Idempotent per tenant, document type and document; while a request is open the same `approval_id` is returned; once it was decided (rejected, say, and the document resubmitted) a new call opens a fresh pending request with a new `approval_id` | Built: `src/grpc/approvals.rs`. Order does not call it yet |
+| Order (and any service that asked for approval) | Streaming event (NATS JetStream, outbox), `zerpto.iam.approval.decided` | Learn that an approver approved or rejected a request (a rejection carries the reason), to move the document on or back to draft | IAM side Wired: `src/events/approval_decided.rs`. Order side not built yet |
 | Accounting (and any extension) | Streaming event (NATS JetStream, outbox), `zerpto.iam.extension.enabled` | Learn that an extension was enabled for a tenant (cause `tenant_created` at tenant creation), for example to seed the new tenant's chart of accounts | IAM side Wired: `src/events/extension_enabled.rs`. Accounting side built: it subscribes with durable `accounting-extension-enabled` |
 
 These servers are registered in `src/grpc/server.rs`, answer from this service's database and answer
-`invalid_argument` for a malformed id. `Seats`, `PhoneVerifications` and `Tenants` take plain UUIDs.
+`invalid_argument` for a malformed id. `Seats`, `PhoneVerifications`, `Tenants` and `Approvals` take plain UUIDs.
 `Authorize` takes API ids (`usr-...`, `ten-...`), as its contract says: callers forward what the access token
 carries. It decides by the same rules as IAM's own endpoints (`src/plans/decide.rs`); a non-owner writing on a locked
 plan is answered `DENIED`, because the contract has no read-only decision.
@@ -152,6 +164,7 @@ is made there first, then here. This service does not repeat the fields.
 | Subject | Stream | Published when | Contract | Code |
 | --- | --- | --- | --- | --- |
 | `zerpto.iam.extension.enabled` | `IAM` | An extension is newly enabled for a tenant (the tenant switched it on, a dependency came with it, or tenant creation). Nothing for an extension already enabled or a core one | [schema](../../contract.event/events/iam/extension.enabled.schema.json) | `src/events/extension_enabled.rs` (called from `tenant_extensions::Model::add_missing`) |
+| `zerpto.iam.approval.decided` | `IAM` | An approver approves or rejects a pending approval request, in the transaction that records the decision. Published once; a request already decided publishes nothing | [schema](../../contract.event/events/iam/approval.decided.schema.json) | `src/events/approval_decided.rs` (called from `approvals::Model::decide`) |
 
 ## The HTTP layer
 
@@ -311,8 +324,6 @@ all services.
 - **Query-string dates and timestamps:** `filters::QueryParam::new(value, name, code).timestamp()` / `.date()`.
 - **Money and quantity:** strings, never floats; see `helpers::{format_amount,
   format_price, format_quantity, parse_amount}`.
-- **Uploads and downloads:** `storage::uploads::MultipartFiles`, `storage::sniff::Sniffed`,
-  `storage::file_links::FileLinks` (feature `storage`).
 
 ### Testing an endpoint
 
@@ -380,7 +391,7 @@ default-run = "iam-enterprise"
 [dependencies]
 zerpto_iam = { path = "../srv.iam/service" } # git + tag later
 # The same source and tag as community.
-zerpto-core = { git = "https://github.com/zerpto/srv-core", tag = "v0.1.0", features = ["events", "storage", "relay"] }
+zerpto-core = { git = "https://github.com/zerpto/srv-core", tag = "v0.1.2", features = ["events", "relay"] }
 # The same version and features as community; `generators` keeps `cargo loco generate` working.
 loco-rs = { version = "1.3", default-features = false, features = ["auth", "cli", "generators", "with-db", "db-postgres", "cache_inmem", "cache_redis", "worker_redis"] }
 migration = { path = "migration" }
@@ -602,5 +613,5 @@ Not designed yet:
 ## More
 
 - [AGENTS.md](AGENTS.md): architecture, rules and every building block (events,
-  queue jobs, scheduler, storage, relay, Sentry).
+  queue jobs, scheduler, relay, Sentry).
 - [Loco documentation](https://loco.rs/docs/)

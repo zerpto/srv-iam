@@ -3,9 +3,10 @@ use loco_rs::prelude::*;
 use zerpto_core::http::problem::with_request_id;
 
 use super::controllers::{
-    auth, extensions, health, invitation, menu, permissions, reset_password, roles, tenants,
-    user_permissions, users, verify,
+    approval_rules, approvals, auth, extensions, health, invitation, menu, permissions,
+    reset_password, roles, tenants, testing, user_permissions, users, verify,
 };
+use crate::settings::Settings;
 
 /// Every `/v1` route group of this service, mounted in `App::routes` with
 /// `AppRoutes::add_routes`.
@@ -88,8 +89,38 @@ pub fn routes() -> Vec<Routes> {
             .add("/{id}/disable", post(extensions::disable))
             .layer(from_fn(with_request_id)),
         Routes::new()
+            .prefix("/v1/iam/approval-rules")
+            .add("/", get(approval_rules::list).post(approval_rules::create))
+            .add(
+                "/{id}",
+                get(approval_rules::show)
+                    .patch(approval_rules::update)
+                    .delete(approval_rules::remove),
+            )
+            .layer(from_fn(with_request_id)),
+        Routes::new()
+            .prefix("/v1/iam/approvals")
+            .add("/", get(approvals::list))
+            .add("/{id}/approve", post(approvals::approve))
+            .add("/{id}/reject", post(approvals::reject))
+            .layer(from_fn(with_request_id)),
+        Routes::new()
             .prefix("/v1/iam/menu")
             .add("/", get(menu::show))
             .layer(from_fn(with_request_id)),
     ]
+}
+
+/// The test-only route groups (`/v1/testing/...`). Empty unless
+/// `settings.testing.enabled` is true, so a disabled install answers `404`.
+/// If the settings cannot be read, testing stays off.
+pub fn testing_routes(ctx: &AppContext) -> Vec<Routes> {
+    let enabled = Settings::load(ctx).is_ok_and(|settings| settings.testing.enabled);
+    if !enabled {
+        return Vec::new();
+    }
+    vec![Routes::new()
+        .prefix("/v1/testing/iam")
+        .add("/users", get(testing::users))
+        .layer(from_fn(with_request_id))]
 }

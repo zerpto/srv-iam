@@ -2,6 +2,7 @@
 //! before the handler runs.
 
 pub mod address;
+pub mod approvals;
 pub mod auth;
 pub mod extensions;
 pub mod invitation;

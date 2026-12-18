@@ -119,6 +119,14 @@ impl Model {
             .unwrap_or_else(|| DEFAULT_CURRENCY.to_string())
     }
 
+    /// The timezone (IANA name), or the default when none was chosen.
+    #[must_use]
+    pub fn timezone_or_default(&self) -> String {
+        self.timezone
+            .clone()
+            .unwrap_or_else(|| DEFAULT_TIMEZONE.to_string())
+    }
+
     /// The address, if one has been set.
     #[must_use]
     pub fn address(&self) -> Option<Address> {

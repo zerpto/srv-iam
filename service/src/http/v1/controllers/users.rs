@@ -220,6 +220,7 @@ pub async fn create(
             "accept_url": accept_url,
             "expires_in_days": members::INVITATION_VALID_DAYS,
         }),
+        ..Default::default()
     })
     .send(&ctx)
     .await
