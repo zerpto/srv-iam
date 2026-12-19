@@ -1,30 +1,66 @@
 #!/bin/sh
-# Rejects a commit when Rust code is not formatted (cargo fmt) or does not compile (cargo check).
+# Rejects a commit when:
+#   - Rust code is not formatted (cargo fmt) or does not compile (cargo check), or
+#   - federation/ code is not formatted (prettier) or does not type-check (tsc).
+# Each check runs only when files it covers are staged.
 # Enable once per clone: git config core.hooksPath .githooks
-# Fix formatting with: (cd service && cargo fmt --all)
-
-# Only when a Rust file or a manifest is staged.
-git diff --cached --name-only --diff-filter=ACMR | grep -Eq '\.rs$|Cargo\.(toml|lock)$' || exit 0
+# Fix Rust formatting with:      (cd service && cargo fmt --all)
+# Fix federation formatting with: (cd federation && pnpm format)
 
 root=$(git rev-parse --show-toplevel) || exit 1
-cd "$root/service" || exit 1
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
-if ! command -v cargo >/dev/null 2>&1; then
-  echo "pre-commit: cargo is not on PATH." >&2
-  exit 1
+# --- Rust service -----------------------------------------------------------
+if echo "$staged" | grep -Eq '\.rs$|Cargo\.(toml|lock)$'; then
+  cd "$root/service" || exit 1
+
+  if ! command -v cargo >/dev/null 2>&1; then
+    echo "pre-commit: cargo is not on PATH." >&2
+    exit 1
+  fi
+
+  echo "pre-commit: cargo fmt --check ..." >&2
+  if ! cargo fmt --all -- --check >/dev/null 2>&1; then
+    echo "pre-commit: Rust code is not formatted." >&2
+    echo "Run: (cd service && cargo fmt --all), stage the changes, commit again." >&2
+    exit 1
+  fi
+
+  echo "pre-commit: cargo check (the first run after a change can take minutes) ..." >&2
+  if ! cargo check --all-targets; then
+    echo "pre-commit: cargo check failed. Fix the errors above, then commit again." >&2
+    exit 1
+  fi
 fi
 
-echo "pre-commit: cargo fmt --check ..." >&2
-if ! cargo fmt --all -- --check >/dev/null 2>&1; then
-  echo "pre-commit: Rust code is not formatted." >&2
-  echo "Run: (cd service && cargo fmt --all), stage the changes, commit again." >&2
-  exit 1
-fi
+# --- Federation frontend ----------------------------------------------------
+if echo "$staged" | grep -q '^federation/'; then
+  cd "$root/federation" || exit 1
 
-echo "pre-commit: cargo check (the first run after a change can take minutes) ..." >&2
-if ! cargo check --all-targets; then
-  echo "pre-commit: cargo check failed. Fix the errors above, then commit again." >&2
-  exit 1
+  if ! command -v pnpm >/dev/null 2>&1; then
+    echo "pre-commit: pnpm is not on PATH." >&2
+    exit 1
+  fi
+  if [ ! -d node_modules ]; then
+    echo "pre-commit: federation/node_modules is missing. Run: (cd federation && pnpm install)" >&2
+    exit 1
+  fi
+
+  # Staged files only, paths relative to federation/.
+  files=$(echo "$staged" | grep '^federation/' | sed 's|^federation/||')
+
+  echo "pre-commit: prettier --check (staged federation files) ..." >&2
+  if ! echo "$files" | tr '\n' '\0' | xargs -0 ./node_modules/.bin/prettier --check --ignore-unknown; then
+    echo "pre-commit: federation code is not formatted." >&2
+    echo "Run: (cd federation && pnpm format), stage the changes, commit again." >&2
+    exit 1
+  fi
+
+  echo "pre-commit: pnpm typecheck ..." >&2
+  if ! pnpm typecheck; then
+    echo "pre-commit: typecheck failed. Fix the errors above, then commit again." >&2
+    exit 1
+  fi
 fi
 
 echo "pre-commit: ok" >&2

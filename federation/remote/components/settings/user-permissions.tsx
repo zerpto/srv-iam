@@ -3,6 +3,7 @@
 import { toDateInput } from "@/lib/format";
 import { PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { useQueryClient } from "@tanstack/react-query";
+import { DateField } from "@zerpto/ui";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -13,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { ComboboxField } from "@/components/ui/combobox-field";
 import { Section, detailStyles } from "@/components/ui/detail";
 import { PageContainer, PageFooter, PageHeader, QueryError } from "@/components/ui/page";
-import { TextField } from "@/components/ui/text-field";
 import { invalidateResource } from "@/lib/api/invalidate";
 import { setUserPermissions } from "@/lib/api/platform-api";
 import { useApiQuery } from "@/lib/api/query";
@@ -190,18 +190,15 @@ function Body({
                     </p>
                   </div>
                   <div className="w-40">
-                    <TextField
+                    <DateField
                       compact
                       label={t("expires")}
-                      type="date"
                       value={grant.expiresAt}
                       min={new Date().toISOString().slice(0, 10)}
-                      onChange={(event) =>
+                      onChange={(value) =>
                         setGrants((rows) =>
                           rows.map((r) =>
-                            r.permission === grant.permission
-                              ? { ...r, expiresAt: event.target.value }
-                              : r,
+                            r.permission === grant.permission ? { ...r, expiresAt: value } : r,
                           ),
                         )
                       }

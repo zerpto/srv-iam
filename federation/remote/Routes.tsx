@@ -1,5 +1,6 @@
 "use client";
 
+import { QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EmptyState, PageContainer } from "@zerpto/ui";
 import type { ExtensionRoutesProps } from "@zerpto/ui/extension";
@@ -106,7 +107,7 @@ export default function Routes({
             <Screen path={path} search={search} />
           ) : (
             <PageContainer>
-              <EmptyState title={NOT_FOUND[locale]} />
+              <EmptyState icon={QuestionMarkCircleIcon} title={NOT_FOUND[locale]} />
             </PageContainer>
           )}
           <Toaster position="top-center" richColors closeButton theme={dark ? "dark" : "light"} />
