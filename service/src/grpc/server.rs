@@ -1,14 +1,14 @@
 use loco_rs::{app::AppContext, Result};
 use tonic::service::Routes;
 use zerpto_proto::iam::v1::{
-    authorization_server::AuthorizationServer,
+    approvals_server::ApprovalsServer, authorization_server::AuthorizationServer,
     phone_verifications_server::PhoneVerificationsServer, seats_server::SeatsServer,
     tenants_server::TenantsServer,
 };
 
 use super::{
-    authorization::AuthorizationService, phone_verifications::PhoneVerificationsService,
-    seats::SeatsService, tenants::TenantsService,
+    approvals::ApprovalsService, authorization::AuthorizationService,
+    phone_verifications::PhoneVerificationsService, seats::SeatsService, tenants::TenantsService,
 };
 
 /// The gRPC services this service serves. Add each one this service owns with
@@ -29,5 +29,8 @@ pub fn routes(ctx: &AppContext) -> Result<Routes> {
     .add_service(PhoneVerificationsServer::new(PhoneVerificationsService {
         db: ctx.db.clone(),
     }))
-    .add_service(TenantsServer::new(TenantsService { db: ctx.db.clone() })))
+    .add_service(TenantsServer::new(TenantsService { db: ctx.db.clone() }))
+    .add_service(ApprovalsServer::new(ApprovalsService {
+        db: ctx.db.clone(),
+    })))
 }

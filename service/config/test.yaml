@@ -90,6 +90,10 @@ settings:
   # Google sign-in.
   google:
     client_id: "<%= get_env(name="GOOGLE_CLIENT_ID", default="") %>"
+  # Test-only endpoints (/v1/testing). Production leaves them off.
+  testing:
+    enabled: <%= get_env(name="TESTING_ENABLED", default="true") %>
+    api_key: "<%= get_env(name="TESTING_API_KEY", default="test-testing-key") %>"
   # The extension registry: the platform operator's key, and the internal hosts
   # a manifest may be fetched from over plain HTTP (comma-separated).
   extensions:
@@ -116,6 +120,3 @@ settings:
   sentry:
     dsn: ""
     traces_sample_rate: 0.0
-  storage:
-    driver: local
-    dir: storage

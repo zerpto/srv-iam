@@ -4,7 +4,7 @@ use validator::ValidationError;
 use zerpto_core::validation::failure;
 
 /// A new password has at least this many characters (the API contract).
-pub const PASSWORD_MIN_LENGTH: usize = 7;
+pub const PASSWORD_MIN_LENGTH: usize = 8;
 
 /// A new password's length. Code `weak_password`.
 ///

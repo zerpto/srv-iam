@@ -1,7 +1,7 @@
 pub use super::_entities::users::{ActiveModel, Column, Entity, Model};
 use chrono::{Duration, Utc};
 use loco_rs::{hash, prelude::*};
-use sea_orm::SqlErr;
+use sea_orm::{Condition, PaginatorTrait, QueryOrder, QuerySelect, SqlErr};
 use uuid::Uuid;
 use zerpto_core::http::ids::ApiIds;
 
@@ -12,6 +12,21 @@ use crate::http::ids::USER;
 pub const EMAIL_VERIFICATION_HOURS: i64 = 24;
 /// Minutes an emailed password reset link works.
 pub const RESET_TOKEN_MINUTES: i64 = 60;
+/// The addresses end-to-end tests register (`e2e+<random>@<domain>`), as SQL `LIKE` patterns:
+/// the test-only endpoint lists only these. Emails are stored lower-cased.
+pub const E2E_EMAIL_PATTERNS: [&str; 2] = ["e2e+_%@zerpto.com", "e2e+_%@zerpto.my.id"];
+
+/// Verified, and the address matches one of [`E2E_EMAIL_PATTERNS`].
+fn e2e_condition() -> Condition {
+    let emails = E2E_EMAIL_PATTERNS
+        .iter()
+        .fold(Condition::any(), |any, pattern| {
+            any.add(Column::Email.like(*pattern))
+        });
+    Condition::all()
+        .add(Column::EmailVerifiedAt.is_not_null())
+        .add(emails)
+}
 
 #[async_trait::async_trait]
 impl ActiveModelBehavior for ActiveModel {
@@ -71,6 +86,36 @@ impl Model {
             .filter(Column::Email.eq(email))
             .one(db)
             .await?)
+    }
+
+    /// Email-verified end-to-end test users (see [`E2E_EMAIL_PATTERNS`]), oldest first
+    /// (`created_at`, then `id`). Used by the test-only endpoint.
+    ///
+    /// # Errors
+    ///
+    /// When the query fails.
+    pub async fn list_e2e<C: ConnectionTrait>(
+        db: &C,
+        limit: u64,
+        offset: u64,
+    ) -> ModelResult<Vec<Self>> {
+        Ok(Entity::find()
+            .filter(e2e_condition())
+            .order_by_asc(Column::CreatedAt)
+            .order_by_asc(Column::Id)
+            .limit(limit)
+            .offset(offset)
+            .all(db)
+            .await?)
+    }
+
+    /// How many email-verified end-to-end test users there are.
+    ///
+    /// # Errors
+    ///
+    /// When the query fails.
+    pub async fn count_e2e<C: ConnectionTrait>(db: &C) -> ModelResult<u64> {
+        Ok(Entity::find().filter(e2e_condition()).count(db).await?)
     }
 
     /// The user an emailed verification token was sent to.

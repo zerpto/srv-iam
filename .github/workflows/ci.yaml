@@ -22,8 +22,6 @@ env:
   TOOLCHAIN_PROFILE: minimal
 
 jobs:
-<<<<<<< Updated upstream
-=======
   # A dependency taken from a local path (a sibling checkout, such as ../../contract.proto/crate or
   # link:../../web.ui) does not exist on the runner, so clippy, the tests and the image build could not
   # use it. Fail here first with a clear message: switch it to its git tag. The release build checks
@@ -130,7 +128,6 @@ jobs:
       - name: Check types
         run: pnpm typecheck
 
->>>>>>> Stashed changes
   rustfmt:
     name: Check Style
     runs-on: ubuntu-latest
@@ -150,6 +147,7 @@ jobs:
 
   clippy:
     name: Run Clippy
+    needs: dependencies
     runs-on: ubuntu-latest
 
     permissions:
@@ -175,6 +173,7 @@ jobs:
     name: Run Tests
     # Not for the release PR (release/v<ver>): version.py only changed version numbers there.
     if: ${{ !startsWith(github.head_ref, 'release/') }}
+    needs: dependencies
     runs-on: ubuntu-latest
 
     permissions:

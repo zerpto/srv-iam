@@ -77,6 +77,7 @@ pub async fn forgot_password(
                         Settings::load(&ctx)?.url("reset-password")
                     ),
                 }),
+                ..Default::default()
             }
             .send(&ctx)
             .await?;

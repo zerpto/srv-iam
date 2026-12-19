@@ -87,6 +87,16 @@ jobs:
             echo "runtime=${owner}/baseimg-runtime:${BASE_IMAGE_TAG}"
           } >> "$GITHUB_OUTPUT"
 
+      # A release builds only from git tags. A zerpto-* crate taken from a local path (a sibling
+      # checkout, such as ../../contract.proto/crate) does not exist on the runner, so stop here with
+      # a clear message: switch it to its git tag in service/Cargo.toml and tag the release again.
+      - name: Check that no zerpto crate is a local path
+        run: |
+          if grep -nE '^[[:space:]]*zerpto-[a-z-]+[[:space:]]*=.*\bpath[[:space:]]*=' $(find service -name Cargo.toml -not -path '*/target/*'); then
+            echo "::error::service/Cargo.toml takes a zerpto crate from a local path (above). Use its git tag for a release."
+            exit 1
+          fi
+
       - uses: docker/setup-buildx-action@v4
 
       # Also lets the build pull the base images.

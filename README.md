@@ -102,7 +102,6 @@ The env file must set:
 | `HOST`, `API_URL`, `WEB_APP_URL` | Public addresses and the CORS origin |
 | `REFERENCE_DATA_GRPC_URL` | Reference-data service |
 | `IAM_MANIFEST_URL`, `REFERENCE_DATA_MANIFEST_URL`, `RELAY_MANIFEST_URL` | Where each core extension serves its manifest |
-| `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Uploaded files |
 
 Also set `EXTENSION_URL` to the frontend's public address (the manifest's `remote`). `IAM_MANIFEST_URL` is the backend's address
 plus `/manifest.yaml`.

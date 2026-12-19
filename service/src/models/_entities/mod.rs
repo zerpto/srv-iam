@@ -2,6 +2,8 @@
 
 pub mod prelude;
 
+pub mod approval_rules;
+pub mod approvals;
 pub mod extensions;
 pub mod invitations;
 pub mod membership_roles;
