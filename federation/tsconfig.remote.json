@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": [
-      "dom",
-      "dom.iterable",
-      "esnext"
-    ],
+    "lib": ["dom", "dom.iterable", "esnext"],
     "strict": true,
     "noEmit": true,
     "module": "esnext",
@@ -15,27 +11,13 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "paths": {
-      "@/*": [
-        "./remote/*"
-      ],
-      "next-intl": [
-        "./node_modules/use-intl"
-      ],
-      "next/link": [
-        "./remote/shims/next-link.tsx"
-      ],
-      "next/navigation": [
-        "./remote/shims/next-navigation.ts"
-      ],
-      "react": [
-        "./node_modules/@types/react"
-      ],
-      "react/*": [
-        "./node_modules/@types/react/*"
-      ]
+      "@/*": ["./remote/*"],
+      "next-intl": ["./node_modules/use-intl"],
+      "next/link": ["./remote/shims/next-link.tsx"],
+      "next/navigation": ["./remote/shims/next-navigation.ts"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"]
     }
   },
-  "include": [
-    "remote"
-  ]
+  "include": ["remote"]
 }
