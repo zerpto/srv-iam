@@ -1,0 +1,16 @@
+name: Task
+description: Developer work that is not a bug or a feature (refactor, dependency, CI, docs, chore).
+title: "chore: "
+body:
+  - type: textarea
+    id: what-and-why
+    attributes:
+      label: What and why
+      description: What needs to be done, and why. Say the commit type if it is not chore (refactor, build, ci, docs, test, perf).
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: Optional. How we know it is finished.
