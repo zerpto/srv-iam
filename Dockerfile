@@ -229,7 +229,7 @@ COPY service/config/production.yaml /app/service/config/
 COPY --from=web-build /out/ /app/
 
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-COPY docker/healthcheck.mjs /app/healthcheck.mjs
+COPY --chmod=0755 docker/healthcheck.sh /app/healthcheck.sh
 
 WORKDIR /app/service
 USER node
@@ -241,7 +241,7 @@ EXPOSE ${HTTP_PORT} ${GRPC_PORT} ${FRONTEND_PORT}
 
 # The start period covers migrations on boot.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD ["node", "/app/healthcheck.mjs"]
+    CMD ["/app/healthcheck.sh"]
 
 # `serve` runs both servers; any other command runs as given (see entrypoint.sh).
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/entrypoint.sh"]
